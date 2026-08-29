@@ -74,13 +74,15 @@ function resume(){state.status="active";state.active=true;saveState();card.hidde
 frame.addEventListener("load",resolveTargetSoon);
 $("startButton").addEventListener("click",start);$("resumeTopButton").addEventListener("click",resume);$("resumeFab").addEventListener("click",resume);$("replayTopButton").addEventListener("click",replay);$("replayButton").addEventListener("click",replay);$("backButton").addEventListener("click",()=>showStep(state.index-1));$("nextButton").addEventListener("click",()=>state.index===steps.length-1?finish():showStep(state.index+1));$("closeButton").addEventListener("click",closeTutorial);$("skipButton").addEventListener("click",finish);
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!card.hidden){e.preventDefault();closeTutorial()}});
-function clamp(x,y){const r=card.getBoundingClientRect(),pad=8;return {x:Math.max(pad,Math.min(x,innerWidth-r.width-pad)),y:Math.max(pad,Math.min(y,innerHeight-r.height-pad))}}
-function resetCardPosition(){card.style.left=innerWidth<=700?"8px":"16px";card.style.top=innerWidth<=700?"8px":"16px"}
+function viewportBox(){const v=window.visualViewport;return {x:v?.offsetLeft||0,y:v?.offsetTop||0,width:v?.width||innerWidth,height:v?.height||innerHeight}}
+function clamp(x,y){const r=card.getBoundingClientRect(),pad=8,v=viewportBox(),maxX=Math.max(v.x+pad,v.x+v.width-r.width-pad),maxY=Math.max(v.y+pad,v.y+v.height-r.height-pad);return {x:Math.max(v.x+pad,Math.min(x,maxX)),y:Math.max(v.y+pad,Math.min(y,maxY))}}
+function settleCard(){if(card.hidden)return;const r=card.getBoundingClientRect(),p=clamp(r.left,r.top);card.style.left=`${p.x}px`;card.style.top=`${p.y}px`}
+function resetCardPosition(){card.style.left=innerWidth<=700?"8px":"16px";card.style.top=innerWidth<=700?"8px":"16px";requestAnimationFrame(settleCard)}
 $("dragHandle").addEventListener("pointerdown",e=>{if(card.hidden)return;const r=card.getBoundingClientRect();drag={id:e.pointerId,dx:e.clientX-r.left,dy:e.clientY-r.top};$("dragHandle").setPointerCapture(e.pointerId);e.preventDefault()});
 $("dragHandle").addEventListener("pointermove",e=>{if(!drag||drag.id!==e.pointerId)return;const p=clamp(e.clientX-drag.dx,e.clientY-drag.dy);card.style.left=`${p.x}px`;card.style.top=`${p.y}px`});
-function endDrag(e){if(drag&&drag.id===e.pointerId)drag=null}$("dragHandle").addEventListener("pointerup",endDrag);$("dragHandle").addEventListener("pointercancel",endDrag);
-addEventListener("resize",()=>{if(card.hidden)return;const r=card.getBoundingClientRect(),p=clamp(r.left,r.top);card.style.left=`${p.x}px`;card.style.top=`${p.y}px`});
-window.__DPRO_TUTORIAL_QA__={version:"BTYPE-R3-V1.0",steps,first10Count:steps.length,getState:()=>({...state}),setStep:n=>showStep(Number(n)-1),resolve:()=>resolveTarget(),dimensions:()=>({innerWidth,doc:document.documentElement.scrollWidth,body:document.body.scrollWidth,card:card.hidden?null:card.getBoundingClientRect().toJSON()}),start,close:closeTutorial,resume,replay,finish};
+function endDrag(e){if(!drag||drag.id!==e.pointerId)return;settleCard();drag=null}$("dragHandle").addEventListener("pointerup",endDrag);$("dragHandle").addEventListener("pointercancel",endDrag);
+addEventListener("resize",settleCard);if(window.visualViewport){visualViewport.addEventListener("resize",settleCard);visualViewport.addEventListener("scroll",settleCard)}
+window.__DPRO_TUTORIAL_QA__={version:"BTYPE-R3-V1.1",steps,first10Count:steps.length,getState:()=>({...state}),setStep:n=>showStep(Number(n)-1),resolve:()=>resolveTarget(),dimensions:()=>({innerWidth,innerHeight,viewport:viewportBox(),doc:document.documentElement.scrollWidth,body:document.body.scrollWidth,card:card.hidden?null:card.getBoundingClientRect().toJSON()}),start,close:closeTutorial,resume,replay,finish};
 renderStatus();if(state.status==="active"){card.hidden=false;showStep(state.index)}else if(state.status==="interrupted"){$("resumeFab").hidden=false}
 })();
 </script>
