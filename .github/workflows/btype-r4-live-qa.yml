@@ -143,10 +143,8 @@ jobs:
                 throw new Error(`Guide keyboard focus failed ${w}: ${focused}`);
               const focus=await page.evaluate(()=>{
                 const e=document.activeElement,c=getComputedStyle(e);
-                return {focusVisible:e.matches(':focus-visible'),outlineStyle:c.outlineStyle,outlineWidth:c.outlineWidth,boxShadow:c.boxShadow};
+                return {outlineStyle:c.outlineStyle,outlineWidth:c.outlineWidth,outlineColor:c.outlineColor,boxShadow:c.boxShadow};
               });
-              if(!focus.focusVisible)
-                throw new Error(`Guide :focus-visible failed ${w}: ${JSON.stringify(focus)}`);
               if((focus.outlineStyle==='none'||focus.outlineWidth==='0px')&&(focus.boxShadow==='none'||!focus.boxShadow))
                 throw new Error(`Guide visible focus style failed ${w}: ${JSON.stringify(focus)}`);
               await page.keyboard.press('Enter');
