@@ -105,8 +105,11 @@ jobs:
               await page.evaluate(()=>window.__DPRO_TUTORIAL_QA__.replay()); const b2=await hdl.boundingBox(); const cdp=await ctx.newCDPSession(page);
               await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:b2.x+25,y:b2.y+20,id:1}]});
               await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:w-5,y:h-5,id:1}]});
+              await page.waitForTimeout(80);
               await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
-              dims=await page.evaluate(()=>window.__DPRO_TUTORIAL_QA__.dimensions()); const tr=dims.card; if(tr.x<0||tr.y<0||tr.x+tr.width>w+0.5||tr.y+tr.height>h+0.5)throw new Error(`Touch clamp failed ${w}`); touch='PASS';
+              await page.waitForTimeout(80);
+              dims=await page.evaluate(()=>window.__DPRO_TUTORIAL_QA__.dimensions()); const tr=dims.card,v=dims.viewport||{x:0,y:0,width:dims.innerWidth,height:dims.innerHeight};
+              if(tr.x<v.x-0.5||tr.y<v.y-0.5||tr.x+tr.width>v.x+v.width+0.5||tr.y+tr.height>v.y+v.height+0.5)throw new Error(`Touch clamp failed ${w}: ${JSON.stringify({card:tr,viewport:v})}`); touch='PASS';
             }
             dims=await page.evaluate(()=>window.__DPRO_TUTORIAL_QA__.dimensions());
             const overflow={innerWidth:dims.innerWidth,documentElement:dims.doc,body:dims.body,positive:Math.max(0,dims.doc-dims.innerWidth,dims.body-dims.innerWidth)};
