@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow,noarchive">
 <meta name="dpro-version" content="BTYPE-R3-TUTORIAL-20260829">
+<meta name="dpro-guide-version" content="BTYPE-R4-GUIDE-CENTER-20260829">
 <title>DPRO 就労継続支援B型｜First10 Tutorial</title>
 <style>
 :root{--deep:#174a3e;--brand:#246b5a;--accent:#d98b3a;--bg:#f5f7f2;--card:#fff;--ink:#24312d;--muted:#5e6c67;--line:#d8e1dc;--soft:#eef5f1;--focus:0 0 0 4px rgba(45,126,107,.25)}
@@ -14,7 +15,20 @@
 .stage{position:relative;margin-top:18px;border:1px solid var(--line);border-radius:18px;overflow:hidden;background:#fff;box-shadow:0 8px 28px rgba(23,74,62,.08)}.stage-head{display:flex;align-items:center;justify-content:space-between;gap:9px;padding:10px 12px;border-bottom:1px solid var(--line);background:#f9fbfa}.stage-head strong{font-size:14px}.stage-head span{min-width:0;color:var(--muted);font-size:12px;overflow-wrap:anywhere;text-align:right}.stage iframe{display:block;width:100%;height:min(760px,72vh);border:0;background:#fff}
 .tutorial-card{position:fixed;z-index:10000;left:16px;top:16px;width:min(390px,calc(100vw - 16px));max-height:calc(100vh - 16px);overflow:auto;border:1px solid #bfd3ca;border-radius:18px;background:#fff;box-shadow:0 22px 60px rgba(16,58,49,.3)}.tutorial-card[hidden]{display:none!important}.drag-handle{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;border:0;border-bottom:1px solid var(--line);background:var(--soft);color:var(--deep);font-weight:900;touch-action:none;cursor:grab;user-select:none}.drag-handle:active{cursor:grabbing}.tutorial-body{padding:15px}.step-kicker{color:var(--brand);font-size:11px;font-weight:950;letter-spacing:.1em}.tutorial-body h2{margin:5px 0 0;font-size:22px;line-height:1.35}.tutorial-body p{margin:9px 0 0;color:#4c5a55;font-size:14px;line-height:1.65}.target-state{margin-top:11px;padding:9px 10px;border-radius:10px;background:var(--soft);font-size:12px}.target-state.warn{background:#fff5e8;color:#7c4b17}.tutorial-actions{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin-top:13px}.tutorial-actions .btn{min-height:42px;padding:7px}.tutorial-actions .wide{grid-column:span 2}.progress{height:6px;margin-top:13px;border-radius:999px;background:#e6ece9;overflow:hidden}.progress>span{display:block;height:100%;background:var(--brand);transition:width .15s}.resume-fab{position:fixed;z-index:9999;right:12px;bottom:max(12px,env(safe-area-inset-bottom));min-height:48px;padding:10px 16px;border:0;border-radius:999px;background:var(--deep);color:#fff;font-weight:900;box-shadow:0 10px 30px rgba(16,58,49,.3)}.resume-fab[hidden]{display:none!important}
 .footer-note{margin-top:14px;color:var(--muted);font-size:12px;text-align:center}
-@media(max-width:700px){.shell{width:min(100% - 14px,1240px);margin-top:8px}.hero{padding:20px}.stage iframe{height:68vh}.tutorial-card{left:8px;top:8px;width:calc(100vw - 16px);max-height:calc(100vh - 16px)}.tutorial-actions{grid-template-columns:repeat(2,1fr)}.tutorial-actions .wide{grid-column:span 1}}
+.guide-center{margin-top:22px;padding:20px;border:1px solid var(--line);border-radius:18px;background:#fff;box-shadow:0 8px 28px rgba(23,74,62,.08)}
+.guide-head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-bottom:13px}
+.guide-head h2{margin:0;font-size:24px}.guide-head p{margin:5px 0 0;color:var(--muted);font-size:13px;line-height:1.6}
+.guide-controls{display:flex;gap:8px;flex-wrap:wrap}
+.guide-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.guide-card{min-width:0;padding:14px;border:1px solid var(--line);border-radius:14px;background:#fbfcfb}
+.guide-card-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.guide-step{display:inline-flex;align-items:center;min-height:26px;padding:4px 9px;border-radius:999px;background:var(--soft);color:var(--deep);font-size:11px;font-weight:950;letter-spacing:.05em}
+.guide-route{max-width:58%;color:var(--muted);font:11px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;text-align:right;overflow-wrap:anywhere}
+.guide-card h3{margin:10px 0 0;font-size:17px;line-height:1.35}
+.guide-card p{margin:7px 0 0;color:#4f5e59;font-size:12px;line-height:1.6}
+.guide-targets{margin-top:8px;padding:8px;border-radius:9px;background:#f2f6f4;color:#53625d;font:10px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;overflow-wrap:anywhere}
+
+@media(max-width:700px){.shell{width:min(100% - 14px,1240px);margin-top:8px}.hero{padding:20px}.stage iframe{height:68vh}.tutorial-card{left:8px;top:8px;width:calc(100vw - 16px);max-height:calc(100vh - 16px)}.tutorial-actions{grid-template-columns:repeat(2,1fr)}.tutorial-actions .wide{grid-column:span 1}.guide-center{padding:14px}.guide-head{align-items:flex-start;flex-direction:column}.guide-grid{grid-template-columns:1fr}.guide-route{max-width:54%}}
 </style>
 </head>
 <body>
@@ -27,6 +41,22 @@
 </section>
 <div class="status" id="statusBox"><strong>状態:</strong> 未開始</div>
 <section class="stage" aria-label="Tutorial実画面"><div class="stage-head"><strong id="stageTitle">実画面プレビュー</strong><span id="stageRoute">index.html?demo=1</span></div><iframe id="productFrame" title="DPRO BTYPE 実画面" src="index.html?demo=1"></iframe></section>
+
+<section class="guide-center" id="guideCenter" aria-labelledby="guideCenterTitle">
+  <div class="guide-head">
+    <div>
+      <h2 id="guideCenterTitle">Guide Center</h2>
+      <p>Tutorialと同じFirst10定義から10件を生成します。第二のstate machineや別契約は持ちません。</p>
+    </div>
+    <div class="guide-controls">
+      <button class="btn" id="guideStartButton" type="button">Start</button>
+      <button class="btn" id="guideResumeButton" type="button">Resume</button>
+      <button class="btn" id="guideReplayButton" type="button">Replay</button>
+    </div>
+  </div>
+  <div class="guide-grid" id="guideGrid" aria-label="First10 Guide"></div>
+</section>
+
 <p class="footer-note">business mutation 0 / localStorage only / no auto demo login</p>
 </main>
 
@@ -71,8 +101,26 @@ function closeTutorial(){clearHighlight();state.status="interrupted";state.activ
 function replay(){state={index:0,status:"active",active:true};saveState();resetCardPosition();showStep(0)}
 function start(){state={index:0,status:"active",active:true};saveState();resetCardPosition();showStep(0)}
 function resume(){state.status="active";state.active=true;saveState();card.hidden=false;showStep(state.index)}
+
+function renderGuideCenter(){
+  const grid=$("guideGrid");
+  if(!grid)return;
+  grid.innerHTML=steps.map(s=>{
+    const targets=s.selectors.map((sel,i)=>`${i===0?"primary":"fallback"}: ${sel}`).join("<br>");
+    return `<article class="guide-card" data-step="${s.n}" data-route="${esc(s.route)}">
+      <div class="guide-card-top"><span class="guide-step">STEP ${String(s.n).padStart(2,"0")}</span><span class="guide-route">${esc(s.route)}</span></div>
+      <h3>${esc(s.title)}</h3>
+      <p>${esc(s.instruction)}</p>
+      <div class="guide-targets">${targets}</div>
+    </article>`;
+  }).join("");
+}
+function guideStart(){start()}
+function guideResume(){state.status==="interrupted"?resume():state.status==="active"?showStep(state.index):start()}
+function guideReplay(){replay()}
+
 frame.addEventListener("load",resolveTargetSoon);
-$("startButton").addEventListener("click",start);$("resumeTopButton").addEventListener("click",resume);$("resumeFab").addEventListener("click",resume);$("replayTopButton").addEventListener("click",replay);$("replayButton").addEventListener("click",replay);$("backButton").addEventListener("click",()=>showStep(state.index-1));$("nextButton").addEventListener("click",()=>state.index===steps.length-1?finish():showStep(state.index+1));$("closeButton").addEventListener("click",closeTutorial);$("skipButton").addEventListener("click",finish);
+$("startButton").addEventListener("click",start);$("resumeTopButton").addEventListener("click",resume);$("resumeFab").addEventListener("click",resume);$("replayTopButton").addEventListener("click",replay);$("replayButton").addEventListener("click",replay);$("guideStartButton").addEventListener("click",guideStart);$("guideResumeButton").addEventListener("click",guideResume);$("guideReplayButton").addEventListener("click",guideReplay);$("backButton").addEventListener("click",()=>showStep(state.index-1));$("nextButton").addEventListener("click",()=>state.index===steps.length-1?finish():showStep(state.index+1));$("closeButton").addEventListener("click",closeTutorial);$("skipButton").addEventListener("click",finish);
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!card.hidden){e.preventDefault();closeTutorial()}});
 function viewportBox(){const v=window.visualViewport;return {x:v?.offsetLeft||0,y:v?.offsetTop||0,width:v?.width||innerWidth,height:v?.height||innerHeight}}
 function clamp(x,y){const r=card.getBoundingClientRect(),pad=8,v=viewportBox(),maxX=Math.max(v.x+pad,v.x+v.width-r.width-pad),maxY=Math.max(v.y+pad,v.y+v.height-r.height-pad);return {x:Math.max(v.x+pad,Math.min(x,maxX)),y:Math.max(v.y+pad,Math.min(y,maxY))}}
@@ -82,8 +130,8 @@ $("dragHandle").addEventListener("pointerdown",e=>{if(card.hidden)return;const r
 $("dragHandle").addEventListener("pointermove",e=>{if(!drag||drag.id!==e.pointerId)return;const p=clamp(e.clientX-drag.dx,e.clientY-drag.dy);card.style.left=`${p.x}px`;card.style.top=`${p.y}px`});
 function endDrag(e){if(!drag||drag.id!==e.pointerId)return;settleCard();drag=null}$("dragHandle").addEventListener("pointerup",endDrag);$("dragHandle").addEventListener("pointercancel",endDrag);
 addEventListener("resize",settleCard);if(window.visualViewport){visualViewport.addEventListener("resize",settleCard);visualViewport.addEventListener("scroll",settleCard)}
-window.__DPRO_TUTORIAL_QA__={version:"BTYPE-R3-V1.1",steps,first10Count:steps.length,getState:()=>({...state}),setStep:n=>showStep(Number(n)-1),resolve:()=>resolveTarget(),dimensions:()=>({innerWidth,innerHeight,viewport:viewportBox(),doc:document.documentElement.scrollWidth,body:document.body.scrollWidth,card:card.hidden?null:card.getBoundingClientRect().toJSON()}),start,close:closeTutorial,resume,replay,finish};
-renderStatus();if(state.status==="active"){card.hidden=false;showStep(state.index)}else if(state.status==="interrupted"){$("resumeFab").hidden=false}
+window.__DPRO_TUTORIAL_QA__={version:"BTYPE-R4-V1.0",steps,first10Count:steps.length,guideCount:()=>document.querySelectorAll(".guide-card").length,getState:()=>({...state}),setStep:n=>showStep(Number(n)-1),resolve:()=>resolveTarget(),dimensions:()=>({innerWidth,innerHeight,viewport:viewportBox(),doc:document.documentElement.scrollWidth,body:document.body.scrollWidth,card:card.hidden?null:card.getBoundingClientRect().toJSON()}),start,close:closeTutorial,resume,replay,finish};
+renderGuideCenter();renderStatus();if(state.status==="active"){card.hidden=false;showStep(state.index)}else if(state.status==="interrupted"){$("resumeFab").hidden=false}
 })();
 </script>
 </body>
