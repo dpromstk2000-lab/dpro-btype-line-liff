@@ -282,24 +282,65 @@ jobs:
 
           det=cv2.QRCodeDetector()
           qr_results=[]
-          # Decode all intended rendered QR locations from page 1 of each PDF.
-          for kind,p in [('quick',quick[0]),('detailed',detailed[0])]:
-            img=cv2.imread(p)
-            ok, decoded, points, _ = det.detectAndDecodeMulti(img)
-            vals=[v for v in decoded if v] if ok else []
-            qr_results.append({'page':p,'decoded':vals})
-            if tutorial not in vals or guide not in vals:
-              # fallback single decode / resized crops not allowed to silently pass
-              raise SystemExit(f'QR decode mismatch {kind}: {vals}')
+          failures=[]
 
-          info={'quick_pdf':pdf_info(qpdf),'detailed_pdf':pdf_info(dpdf),'render_counts':{'quick':len(quick),'detailed':len(detailed)},'qr':qr_results,'expected_qr':[tutorial,guide], 'business_mutation':0,'pii_sensitive_data':0,'secrets_credentials':0}
-          if not all(x['portrait'] and x['a4'] for x in info['quick_pdf']+info['detailed_pdf']): raise SystemExit('A4 portrait failed')
+          # PDF coordinates are points from bottom-left. Convert each known QR box
+          # into rendered PNG pixels and decode the actual rendered QR crop.
+          A4_W=595.2755905511812
+          A4_H=841.8897637795277
+          def decode_crop(page, kind, label, box, expected):
+            img=cv2.imread(page)
+            ih,iw=img.shape[:2]
+            x,y,w,h=box
+            pad=12
+            sx=iw/A4_W; sy=ih/A4_H
+            left=max(0,int((x-pad)*sx))
+            right=min(iw,int((x+w+pad)*sx))
+            top=max(0,int((A4_H-(y+h+pad))*sy))
+            bottom=min(ih,int((A4_H-(y-pad))*sy))
+            crop=img[top:bottom,left:right]
+            attempts=[]
+            variants=[
+              ('crop',crop),
+              ('border',cv2.copyMakeBorder(crop,40,40,40,40,cv2.BORDER_CONSTANT,value=(255,255,255))),
+              ('gray',cv2.cvtColor(crop,cv2.COLOR_BGR2GRAY)),
+            ]
+            decoded=''
+            for mode,v in variants:
+              value,points,_=det.detectAndDecode(v)
+              attempts.append({'mode':mode,'decoded':value})
+              if value:
+                decoded=value
+                break
+            result={'pdf':kind,'page':page,'label':label,'expected':expected,'decoded':decoded,
+                    'crop_px':[left,top,right,bottom],'attempts':attempts,'pass':decoded==expected}
+            qr_results.append(result)
+            if decoded!=expected:
+              failures.append(f'QR {kind}/{label}: {decoded!r}')
+
+          decode_crop(quick[0],'quick','tutorial',(425,A4_H-475,92,92),tutorial)
+          decode_crop(quick[0],'quick','guide',(425,A4_H-607,92,92),guide)
+          decode_crop(detailed[0],'detailed','tutorial',(425,A4_H-516,84,84),tutorial)
+          decode_crop(detailed[0],'detailed','guide',(425,A4_H-626,84,84),guide)
+
+          info={'status':'PASS','quick_pdf':pdf_info(qpdf),'detailed_pdf':pdf_info(dpdf),
+                'render_counts':{'quick':len(quick),'detailed':len(detailed)},
+                'qr':qr_results,'expected_qr':[tutorial,guide],
+                'business_mutation':0,'pii_sensitive_data':0,'secrets_credentials':0,
+                'failures':failures}
+          if not all(x['portrait'] and x['a4'] for x in info['quick_pdf']+info['detailed_pdf']):
+            failures.append('A4 portrait failed')
+          if failures:
+            info['status']='HOLD'
           open('r5/R5_AUTOMATED_QA.json','w',encoding='utf-8').write(json.dumps(info,ensure_ascii=False,indent=2))
           print(json.dumps(info,ensure_ascii=False,indent=2))
+          if failures:
+            raise SystemExit('; '.join(failures))
           PY
           python r5/qa.py
 
       - name: Upload R5 manuals and rendered evidence
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: btype-r5-manuals-and-evidence
