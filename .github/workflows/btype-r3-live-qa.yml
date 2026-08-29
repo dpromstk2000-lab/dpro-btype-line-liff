@@ -56,8 +56,21 @@ jobs:
           const browser=await chromium.launch({headless:true});
           async function waitResolve(page,n){
             await page.evaluate(n=>window.__DPRO_TUTORIAL_QA__.setStep(n),n);
-            await page.waitForFunction(n=>{const q=window.__DPRO_TUTORIAL_QA__; if(!q||q.getState().index!==n-1)return false; const r=q.resolve(); return !!r.ok;},n,{timeout:12000});
-            return await page.evaluate(()=>window.__DPRO_TUTORIAL_QA__.resolve());
+            await page.waitForFunction(n=>{
+              const q=window.__DPRO_TUTORIAL_QA__,frame=document.getElementById('productFrame');
+              if(!q||!frame||q.getState().index!==n-1)return false;
+              const s=q.steps[n-1];
+              try{
+                const expected=new URL(s.route,location.href),actual=new URL(frame.contentWindow.location.href);
+                return expected.pathname===actual.pathname&&expected.search===actual.search&&frame.contentDocument?.readyState==='complete';
+              }catch{return false}
+            },n,{timeout:12000});
+            for(let i=0;i<80;i++){
+              const r=await page.evaluate(()=>window.__DPRO_TUTORIAL_QA__.resolve());
+              if(r?.ok)return r;
+              await page.waitForTimeout(100);
+            }
+            throw new Error(`Target did not stably resolve at step ${n}`);
           }
           for(const [w,h] of widths){
             const ctx=await browser.newContext({viewport:{width:w,height:h},hasTouch:w<=390,isMobile:w<=390});
@@ -72,6 +85,7 @@ jobs:
             await page.click('#startButton');
             const resolved={};
             for(let n=1;n<=10;n++){resolved[n]=await waitResolve(page,n)}
+            if(Object.values(resolved).some(r=>!r?.ok))throw new Error(`Unresolved First10 target ${w}: ${JSON.stringify(resolved)}`);
             // Next / Back
             await page.evaluate(()=>window.__DPRO_TUTORIAL_QA__.replay());
             await page.click('#nextButton');
