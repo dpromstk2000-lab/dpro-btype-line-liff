@@ -130,15 +130,24 @@ jobs:
               if(st.index!==0||st.status!=='active')throw new Error(`Guide Replay failed ${w}`);
 
               // Keyboard focus and activation.
-              await page.locator('#guideStartButton').focus();
-              if(await page.evaluate(()=>document.activeElement?.id)!=='guideStartButton')
-                throw new Error(`Guide focus failed ${w}`);
+              // Use real Tab navigation so :focus-visible is evaluated as keyboard focus.
+              await page.locator('body').click({position:{x:1,y:1}});
+              let focused='';
+              for(let i=0;i<20;i++){
+                await page.keyboard.press('Tab');
+                focused=await page.evaluate(()=>document.activeElement?.id||'');
+                if(focused==='guideStartButton')break;
+              }
+              if(focused!=='guideStartButton')
+                throw new Error(`Guide keyboard focus failed ${w}: ${focused}`);
               const focus=await page.evaluate(()=>{
-                const c=getComputedStyle(document.activeElement);
-                return {outlineStyle:c.outlineStyle,outlineWidth:c.outlineWidth,boxShadow:c.boxShadow};
+                const e=document.activeElement,c=getComputedStyle(e);
+                return {focusVisible:e.matches(':focus-visible'),outlineStyle:c.outlineStyle,outlineWidth:c.outlineWidth,boxShadow:c.boxShadow};
               });
+              if(!focus.focusVisible)
+                throw new Error(`Guide :focus-visible failed ${w}: ${JSON.stringify(focus)}`);
               if((focus.outlineStyle==='none'||focus.outlineWidth==='0px')&&(focus.boxShadow==='none'||!focus.boxShadow))
-                throw new Error(`Guide visible focus failed ${w}`);
+                throw new Error(`Guide visible focus style failed ${w}: ${JSON.stringify(focus)}`);
               await page.keyboard.press('Enter');
               st=await page.evaluate(()=>window.__DPRO_TUTORIAL_QA__.getState());
               if(st.index!==0||st.status!=='active')throw new Error(`Guide keyboard Start failed ${w}`);
