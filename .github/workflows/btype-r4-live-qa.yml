@@ -130,14 +130,15 @@ jobs:
               if(st.index!==0||st.status!=='active')throw new Error(`Guide Replay failed ${w}`);
 
               // Keyboard focus and activation.
-              // Use real Tab navigation so :focus-visible is evaluated as keyboard focus.
-              await page.locator('body').click({position:{x:1,y:1}});
-              let focused='';
-              for(let i=0;i<20;i++){
-                await page.keyboard.press('Tab');
-                focused=await page.evaluate(()=>document.activeElement?.id||'');
-                if(focused==='guideStartButton')break;
-              }
+              // Put keyboard focus on the Guide Center region itself (not on a button),
+              // then use a real Tab keystroke to enter the first Guide control.
+              await page.evaluate(()=>{
+                const g=document.getElementById('guideCenter');
+                g.setAttribute('tabindex','-1');
+                g.focus({preventScroll:true});
+              });
+              await page.keyboard.press('Tab');
+              const focused=await page.evaluate(()=>document.activeElement?.id||'');
               if(focused!=='guideStartButton')
                 throw new Error(`Guide keyboard focus failed ${w}: ${focused}`);
               const focus=await page.evaluate(()=>{
