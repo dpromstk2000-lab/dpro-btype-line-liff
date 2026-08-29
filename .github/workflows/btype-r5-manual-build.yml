@@ -134,15 +134,45 @@ jobs:
 
           def para(c,text,x,y,width,size=8.7,leading=13,font='NotoJP',bullet=None):
             c.setFont(font,size); c.setFillColorRGB(.15,.19,.18)
-            max_chars=max(8,int(width/(size*.92)))
+
+            # Width-safe wrapping based on the actual embedded font metrics.
+            # This avoids right-edge clipping for mixed Japanese / ASCII text.
+            def wrap_part(part, first_prefix=''):
+              if part == '':
+                return ['']
+              lines=[]
+              current=''
+              prefix=first_prefix
+              for ch in part:
+                candidate=current+ch
+                allowed=width-pdfmetrics.stringWidth(prefix,font,size)
+                if current and pdfmetrics.stringWidth(candidate,font,size) > allowed:
+                  lines.append(current.rstrip())
+                  current=ch.lstrip() if ch.isspace() else ch
+                  prefix=''
+                else:
+                  current=candidate
+              if current or not lines:
+                lines.append(current.rstrip())
+              return lines
+
             lines=[]
+            first_line=True
             for part in text.split('\n'):
-              if not part: lines.append(''); continue
-              lines += textwrap.wrap(part,width=max_chars,break_long_words=False,break_on_hyphens=False) or ['']
+              prefix=(bullet if first_line and bullet else '')
+              wrapped=wrap_part(part,prefix)
+              lines.extend(wrapped)
+              first_line=False
+
             yy=y
             for i,line in enumerate(lines):
               prefix=(bullet if i==0 and bullet else '')
-              c.drawString(x,yy,prefix+line); yy-=leading
+              rendered=prefix+line
+              # Build-time guard: no drawn paragraph line may exceed its box.
+              if pdfmetrics.stringWidth(rendered,font,size) > width + 0.5:
+                raise ValueError(f'paragraph overflow: {rendered}')
+              c.drawString(x,yy,rendered)
+              yy-=leading
             return yy
 
           # QUICK START - 1 page
