@@ -39,7 +39,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update -y
-          sudo apt-get install -y fonts-noto-cjk poppler-utils
+          sudo apt-get install -y fonts-noto-cjk fonts-ipafont-gothic poppler-utils
           python -m pip install --upgrade pip
           python -m pip install reportlab pillow qrcode opencv-python-headless pypdf
           npm init -y >/dev/null 2>&1
@@ -98,10 +98,10 @@ jobs:
 
           OUT='r5'
           W,H=A4
-          REG='/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc'
-          BOLD='/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc'
-          pdfmetrics.registerFont(TTFont('NotoJP',REG,subfontIndex=0))
-          pdfmetrics.registerFont(TTFont('NotoJP-Bold',BOLD,subfontIndex=0))
+          REG='/usr/share/fonts/opentype/ipafont-gothic/ipag.ttf'
+          BOLD='/usr/share/fonts/opentype/ipafont-gothic/ipag.ttf'
+          pdfmetrics.registerFont(TTFont('NotoJP',REG))
+          pdfmetrics.registerFont(TTFont('NotoJP-Bold',BOLD))
           TUTORIAL=os.environ['TUTORIAL_URL']
           GUIDE=os.environ['GUIDE_URL']
 
