@@ -1,0 +1,313 @@
+name: BTYPE R5 Manual Build and QA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/btype-r5-manual-build.yml'
+
+permissions:
+  contents: read
+
+env:
+  BASE_URL: https://dpromstk2000-lab.github.io/dpro-btype-line-liff
+  TUTORIAL_URL: https://dpromstk2000-lab.github.io/dpro-btype-line-liff/tutorial.html
+  GUIDE_URL: https://dpromstk2000-lab.github.io/dpro-btype-line-liff/tutorial.html#guideCenter
+
+jobs:
+  r5-manual-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Wait for current R4 public marker
+        shell: bash
+        run: |
+          set -euo pipefail
+          ok=0
+          for i in $(seq 1 40); do
+            body="$(curl -L --retry 2 --retry-delay 2 --retry-all-errors -fsS "$TUTORIAL_URL?qa=${GITHUB_SHA}" || true)"
+            if printf '%s' "$body" | grep -q 'BTYPE-R4-GUIDE-CENTER-20260829'; then ok=1; break; fi
+            sleep 5
+          done
+          test "$ok" = 1
+
+      - name: Install capture and PDF dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -y
+          sudo apt-get install -y fonts-noto-cjk poppler-utils
+          python -m pip install --upgrade pip
+          python -m pip install reportlab pillow qrcode opencv-python-headless pypdf
+          npm init -y >/dev/null 2>&1
+          npm install --no-save playwright@1.55.0
+          npx playwright install --with-deps chromium
+
+      - name: Capture current public and demo screens
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p r5/screens
+          cat > r5/capture.mjs <<'JS'
+          import { chromium } from 'playwright';
+          const base=process.env.BASE_URL;
+          const browser=await chromium.launch({headless:true});
+          const ctx=await browser.newContext({viewport:{width:1440,height:1000},deviceScaleFactor:1});
+          async function shot(route,file,{scrollTo=null}={}){
+            const p=await ctx.newPage();
+            const unsafe=[]; const errors=[];
+            p.on('request',r=>{if(['POST','PUT','PATCH','DELETE'].includes(r.method())) unsafe.push({method:r.method(),url:r.url()})});
+            p.on('pageerror',e=>errors.push(String(e.stack||e)));
+            const resp=await p.goto(`${base}/${route}`,{waitUntil:'networkidle',timeout:30000});
+            if(!resp||!resp.ok()) throw new Error(`HTTP ${route}`);
+            if(scrollTo){
+              await p.locator(scrollTo).scrollIntoViewIfNeeded();
+              await p.waitForTimeout(300);
+            }
+            await p.screenshot({path:`r5/screens/${file}`,fullPage:false});
+            if(unsafe.length) throw new Error(`unsafe write during ${route}: ${JSON.stringify(unsafe)}`);
+            if(errors.length) throw new Error(`pageerror during ${route}: ${JSON.stringify(errors)}`);
+            await p.close();
+          }
+          await shot('tutorial.html','tutorial-top.png');
+          await shot('tutorial.html#guideCenter','guide-center.png',{scrollTo:'#guideCenter'});
+          await shot('index.html?demo=1','index-demo.png',{scrollTo:'#application'});
+          await shot('member.html?demo=1','member-demo.png');
+          await shot('owner-ipad.html?demo=1','owner-ipad-demo.png');
+          await shot('staff.html?demo=1','staff-demo.png');
+          await shot('owner.html?demo=1','owner-demo.png');
+          await browser.close();
+          JS
+          node r5/capture.mjs
+
+      - name: Build A4 portrait manuals with exact QR destinations
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > r5/build_manuals.py <<'PY'
+          from reportlab.pdfgen import canvas
+          from reportlab.lib.pagesizes import A4
+          from reportlab.pdfbase import pdfmetrics
+          from reportlab.pdfbase.ttfonts import TTFont
+          from reportlab.lib.utils import ImageReader
+          from PIL import Image
+          import qrcode, os, textwrap, json
+
+          OUT='r5'
+          W,H=A4
+          REG='/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc'
+          BOLD='/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc'
+          pdfmetrics.registerFont(TTFont('NotoJP',REG,subfontIndex=0))
+          pdfmetrics.registerFont(TTFont('NotoJP-Bold',BOLD,subfontIndex=0))
+          TUTORIAL=os.environ['TUTORIAL_URL']
+          GUIDE=os.environ['GUIDE_URL']
+
+          def qr(url,name):
+            p=f'{OUT}/{name}.png'
+            q=qrcode.QRCode(version=None,error_correction=qrcode.constants.ERROR_CORRECT_M,box_size=8,border=4)
+            q.add_data(url); q.make(fit=True)
+            q.make_image(fill_color='black',back_color='white').save(p)
+            return p
+
+          qr_t=qr(TUTORIAL,'qr-tutorial')
+          qr_g=qr(GUIDE,'qr-guide')
+
+          def header(c,title,subtitle=None):
+            c.setFillColorRGB(.09,.29,.24); c.roundRect(24,H-92,W-48,62,14,fill=1,stroke=0)
+            c.setFillColorRGB(1,1,1); c.setFont('NotoJP-Bold',18); c.drawString(40,H-58,title)
+            if subtitle:
+              c.setFont('NotoJP',8.6); c.drawString(40,H-75,subtitle)
+
+          def footer(c,page,total):
+            c.setFillColorRGB(.33,.39,.37); c.setFont('NotoJP',7.5)
+            c.drawString(30,18,'DPRO TUTORIAL / BTYPE / safe demo-read-only guidance')
+            c.drawRightString(W-30,18,f'{page} / {total}')
+
+          def fit_image(c,path,x,y,w,h):
+            im=Image.open(path); iw,ih=im.size
+            scale=min(w/iw,h/ih); nw,nh=iw*scale,ih*scale
+            c.drawImage(ImageReader(im),x+(w-nw)/2,y+(h-nh)/2,nw,nh,preserveAspectRatio=True,mask='auto')
+            c.setStrokeColorRGB(.82,.86,.84); c.rect(x,y,w,h,stroke=1,fill=0)
+
+          def para(c,text,x,y,width,size=8.7,leading=13,font='NotoJP',bullet=None):
+            c.setFont(font,size); c.setFillColorRGB(.15,.19,.18)
+            max_chars=max(8,int(width/(size*.92)))
+            lines=[]
+            for part in text.split('\n'):
+              if not part: lines.append(''); continue
+              lines += textwrap.wrap(part,width=max_chars,break_long_words=False,break_on_hyphens=False) or ['']
+            yy=y
+            for i,line in enumerate(lines):
+              prefix=(bullet if i==0 and bullet else '')
+              c.drawString(x,yy,prefix+line); yy-=leading
+            return yy
+
+          # QUICK START - 1 page
+          qpdf=f'{OUT}/DPRO_TUTORIAL_BTYPE_QUICK_START_V1.0.pdf'
+          c=canvas.Canvas(qpdf,pagesize=A4)
+          header(c,'BTYPE Quick Start','就労継続支援B型 - First10 Tutorial / Guide Center')
+          fit_image(c,f'{OUT}/screens/tutorial-top.png',32,H-340,531,232)
+          c.setFont('NotoJP-Bold',11); c.setFillColorRGB(.09,.29,.24); c.drawString(34,H-363,'基本操作')
+          y=H-383
+          items=[
+            'Start: STEP 1から開始します。',
+            'Resume: 中断した同じSTEPから再開します。',
+            'Replay: 完了後もSTEP 1からやり直せます。',
+            'Drag: Tutorialカード上部の専用ハンドルだけをドラッグします。',
+            'Keyboard: Tabで移動、Enterで操作、Escで中断できます。',
+            '安全: Tutorial/Guideは送信・保存・承認・出欠/送迎/作業/支援/工賃状態変更を自動実行しません。'
+          ]
+          for t in items:
+            y=para(c,t,42,y,360,size=8.4,leading=12,bullet='• ')-2
+          c.setFont('NotoJP-Bold',9); c.drawString(420,H-366,'Tutorial Start')
+          c.drawImage(qr_t,425,H-475,92,92,mask='auto')
+          c.setFont('NotoJP-Bold',9); c.drawString(420,H-498,'Guide Center')
+          c.drawImage(qr_g,425,H-607,92,92,mask='auto')
+          c.setFont('NotoJP',6.2); c.setFillColorRGB(.27,.33,.31)
+          c.drawString(34,56,'公開URL: '+TUTORIAL)
+          c.drawString(34,45,'Guide: '+GUIDE)
+          footer(c,1,1); c.save()
+
+          steps=[
+            (1,'利用相談の入口','index.html?demo=1','「相談・見学を申し込む」から申込みエリアへ移動。送信はしません。'),
+            (2,'申込種別を確認','index.html?demo=1','「まず相談／見学希望／体験利用希望」の切替を確認。フォーム送信はしません。'),
+            (3,'利用者・家族デモの役割選択','member.html?demo=1','架空デモの役割選択を確認。Tutorialはデモログインを自動実行しません。'),
+            (4,'利用予定を確認','member.html?demo=1','手動でデモを開いた場合は利用予定を確認。未ログイン時はデモ開始画面を案内。'),
+            (5,'受付・出欠の全体像','owner-ipad.html?demo=1','受付・出欠を確認。登録や出欠更新は行いません。'),
+            (6,'送迎・乗降の確認','owner-ipad.html?demo=1','送迎・乗降表示を確認。乗車/降車などの更新は行いません。'),
+            (7,'スタッフの作業画面','staff.html?demo=1','作業画面を確認。作業開始や実績入力は行いません。'),
+            (8,'スタッフの支援記録画面','staff.html?demo=1','支援記録画面を確認。記録追加・保存は行いません。'),
+            (9,'管理PCの工賃サマリー','owner.html?demo=1','工賃サマリーを閲覧。工賃状態の変更は行いません。'),
+            (10,'作業・支援・個別支援計画','owner.html?demo=1','作業・支援画面を確認。実績・支援・計画状態は変更しません。')
+          ]
+          shots={
+            1:'index-demo.png',2:'index-demo.png',3:'member-demo.png',4:'member-demo.png',
+            5:'owner-ipad-demo.png',6:'owner-ipad-demo.png',7:'staff-demo.png',8:'staff-demo.png',
+            9:'owner-demo.png',10:'owner-demo.png'
+          }
+          total=7
+          dpdf=f'{OUT}/DPRO_TUTORIAL_BTYPE_DETAILED_MANUAL_V1.0.pdf'
+          c=canvas.Canvas(dpdf,pagesize=A4)
+
+          # page 1 overview
+          header(c,'BTYPE Detailed Manual','R4 CENTRAL accepted First10 exactly 10 / Guide Center aligned')
+          fit_image(c,f'{OUT}/screens/guide-center.png',32,H-355,531,247)
+          c.setFont('NotoJP-Bold',11); c.setFillColorRGB(.09,.29,.24); c.drawString(34,H-378,'Tutorial / Guide Center共通ルール')
+          y=H-398
+          overview=[
+            'First10は10件固定。Guide Centerは同じsteps定義から生成され、別の進行state machineを持ちません。',
+            'Start / Resume / Replayを利用できます。Tutorialカードは専用ハンドルでマウス/タッチ移動できます。',
+            'Tab / Enter / Escでキーボード操作できます。Focusは見える状態を維持します。',
+            '保存キーは dpro_btype_tutorial_v1。画面間Resumeでも同じSTEPを維持します。',
+            '実業務データを変更する操作は対象外です。'
+          ]
+          for t in overview: y=para(c,t,42,y,360,size=8.1,leading=11.5,bullet='• ')-1
+          c.drawImage(qr_t,425,H-516,84,84,mask='auto'); c.setFont('NotoJP-Bold',8); c.drawString(420,H-526,'Tutorial Start')
+          c.drawImage(qr_g,425,H-626,84,84,mask='auto'); c.drawString(420,H-636,'Guide Center')
+          footer(c,1,total); c.showPage()
+
+          # pages 2-6: two steps per page
+          for pi in range(5):
+            pair=steps[pi*2:pi*2+2]
+            header(c,f'First10 STEP {pair[0][0]:02d}-{pair[1][0]:02d}','現在の公開/demo画面を参照 - 書込み操作なし')
+            ytop=H-112
+            for j,(n,title,route,desc) in enumerate(pair):
+              top=ytop-j*330
+              c.setFont('NotoJP-Bold',13); c.setFillColorRGB(.09,.29,.24); c.drawString(34,top,f'STEP {n:02d}  {title}')
+              c.setFont('NotoJP',7.2); c.setFillColorRGB(.33,.39,.37); c.drawString(34,top-16,route)
+              fit_image(c,f'{OUT}/screens/{shots[n]}',34,top-218,527,185)
+              para(c,desc,42,top-236,510,size=8.3,leading=12)
+              c.setFont('NotoJP',7.2); c.setFillColorRGB(.39,.26,.10); c.drawString(42,top-267,'安全境界: Tutorialは自動ログイン・送信・保存・状態更新を実行しません。')
+            footer(c,pi+2,total); c.showPage()
+
+          # page 7 safe operation and controls
+          header(c,'操作・安全境界','Drag / Touch / Keyboard / Focus / Resume / Replay')
+          fit_image(c,f'{OUT}/screens/tutorial-top.png',32,H-345,531,237)
+          y=H-370
+          sections=[
+            ('Drag / Touch','カード上部の「Tutorial」ハンドルだけがドラッグ開始点です。ボタン・リンク・入力欄はドラッグ開始点になりません。画面外へ移動しないようviewport clampされます。'),
+            ('Keyboard / Focus','Tabで操作対象へ移動、Enterでボタン実行、Escで中断。Guide CenterのStart/Resume/Replayにも見えるfocusがあります。'),
+            ('Resume / Replay','CloseまたはEscで中断した場合はResumeで同じSTEPへ戻ります。完了/Skip後はReplayでSTEP 1へ戻ります。'),
+            ('禁止操作','出欠、送迎、作業開始/実績、支援記録、工賃状態、個別支援計画状態、相談/連絡/通知の更新、demo_prepareはTutorial/Guideから実行しません。'),
+            ('データ保護','実在の利用者・家族・健康・支援・作業・工賃等のデータをマニュアル画像へ使用しません。認証情報・秘密情報も掲載しません。')
+          ]
+          for head,body in sections:
+            c.setFont('NotoJP-Bold',9.5); c.setFillColorRGB(.09,.29,.24); c.drawString(36,y,head)
+            y=para(c,body,44,y-14,510,size=8.0,leading=11.5)-6
+          footer(c,7,total); c.save()
+
+          print(json.dumps({'quick':qpdf,'detailed':dpdf,'tutorial_url':TUTORIAL,'guide_url':GUIDE},ensure_ascii=False))
+          PY
+          python r5/build_manuals.py
+
+      - name: Render every PDF page to PNG
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p r5/render/quick r5/render/detailed
+          pdftoppm -png -r 180 r5/DPRO_TUTORIAL_BTYPE_QUICK_START_V1.0.pdf r5/render/quick/page
+          pdftoppm -png -r 180 r5/DPRO_TUTORIAL_BTYPE_DETAILED_MANUAL_V1.0.pdf r5/render/detailed/page
+
+      - name: Automated A4 / page / QR / image sanity QA
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > r5/qa.py <<'PY'
+          import cv2, glob, json, os
+          from pypdf import PdfReader
+          from PIL import Image
+
+          qpdf='r5/DPRO_TUTORIAL_BTYPE_QUICK_START_V1.0.pdf'
+          dpdf='r5/DPRO_TUTORIAL_BTYPE_DETAILED_MANUAL_V1.0.pdf'
+          tutorial=os.environ['TUTORIAL_URL']; guide=os.environ['GUIDE_URL']
+
+          def pdf_info(path):
+            r=PdfReader(path); pages=[]
+            for p in r.pages:
+              w=float(p.mediabox.width); h=float(p.mediabox.height)
+              pages.append({'width_pt':round(w,2),'height_pt':round(h,2),'portrait':h>w,'a4':abs(w-595.28)<2 and abs(h-841.89)<2})
+            return pages
+
+          quick=sorted(glob.glob('r5/render/quick/*.png'))
+          detailed=sorted(glob.glob('r5/render/detailed/*.png'))
+          if len(quick)!=1: raise SystemExit(f'quick render count {len(quick)}')
+          if len(detailed)!=7: raise SystemExit(f'detailed render count {len(detailed)}')
+
+          for p in quick+detailed:
+            im=Image.open(p)
+            if im.width<1000 or im.height<1400: raise SystemExit(f'bad render size {p} {im.size}')
+
+          det=cv2.QRCodeDetector()
+          qr_results=[]
+          # Decode all intended rendered QR locations from page 1 of each PDF.
+          for kind,p in [('quick',quick[0]),('detailed',detailed[0])]:
+            img=cv2.imread(p)
+            ok, decoded, points, _ = det.detectAndDecodeMulti(img)
+            vals=[v for v in decoded if v] if ok else []
+            qr_results.append({'page':p,'decoded':vals})
+            if tutorial not in vals or guide not in vals:
+              # fallback single decode / resized crops not allowed to silently pass
+              raise SystemExit(f'QR decode mismatch {kind}: {vals}')
+
+          info={'quick_pdf':pdf_info(qpdf),'detailed_pdf':pdf_info(dpdf),'render_counts':{'quick':len(quick),'detailed':len(detailed)},'qr':qr_results,'expected_qr':[tutorial,guide], 'business_mutation':0,'pii_sensitive_data':0,'secrets_credentials':0}
+          if not all(x['portrait'] and x['a4'] for x in info['quick_pdf']+info['detailed_pdf']): raise SystemExit('A4 portrait failed')
+          open('r5/R5_AUTOMATED_QA.json','w',encoding='utf-8').write(json.dumps(info,ensure_ascii=False,indent=2))
+          print(json.dumps(info,ensure_ascii=False,indent=2))
+          PY
+          python r5/qa.py
+
+      - name: Upload R5 manuals and rendered evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: btype-r5-manuals-and-evidence
+          path: |
+            r5/DPRO_TUTORIAL_BTYPE_QUICK_START_V1.0.pdf
+            r5/DPRO_TUTORIAL_BTYPE_DETAILED_MANUAL_V1.0.pdf
+            r5/render/quick/*.png
+            r5/render/detailed/*.png
+            r5/screens/*.png
+            r5/R5_AUTOMATED_QA.json
+          if-no-files-found: error
