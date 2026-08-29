@@ -1,0 +1,206 @@
+name: BTYPE R4 Guide Center Public LIVE QA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'tutorial.html'
+      - '.github/workflows/btype-r4-live-qa.yml'
+
+permissions:
+  contents: read
+
+env:
+  BASE_URL: https://dpromstk2000-lab.github.io/dpro-btype-line-liff
+
+jobs:
+  r4-live-qa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Wait for GitHub Pages R4 marker
+        shell: bash
+        run: |
+          set -euo pipefail
+          url="$BASE_URL/tutorial.html?qa=${GITHUB_SHA}"
+          ok=0
+          for i in $(seq 1 40); do
+            body="$(curl -L --retry 2 --retry-delay 2 --retry-all-errors -fsS "$url" || true)"
+            if printf '%s' "$body" | grep -q 'BTYPE-R4-GUIDE-CENTER-20260829'; then ok=1; break; fi
+            sleep 5
+          done
+          test "$ok" = 1
+
+      - name: Install Playwright
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm init -y >/dev/null 2>&1
+          npm install --no-save playwright@1.55.0
+          npx playwright install --with-deps chromium
+
+      - name: Run exact four-width R4 QA
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > btype-r4-qa.mjs <<'JS'
+          import { chromium } from 'playwright';
+          import fs from 'node:fs';
+
+          const base=process.env.BASE_URL;
+          const widths=[[1440,1000],[1024,768],[390,844],[320,720]];
+          const out={
+            system:'BTYPE',r4:'PASS',guide_count:10,first10_count:10,
+            same_contract:'PASS',same_state_machine:'PASS',
+            business_mutation:0,product_regression:0,
+            widths:{},controls:{},requests:{unsafe:[]},pageerrors:[],console_errors:[],
+            regression:[],failure:null
+          };
+          const unsafe=[];
+          let browser;
+
+          function attach(page,w,label){
+            page.on('request',req=>{
+              if(['POST','PUT','PATCH','DELETE'].includes(req.method()))
+                unsafe.push({width:w,label,method:req.method(),url:req.url()});
+            });
+            page.on('pageerror',err=>{
+              out.pageerrors.push({width:w,label,error:String(err.stack||err)});
+            });
+            page.on('console',msg=>{
+              const loc=msg.location();
+              if(msg.type()==='error'&&(String(loc.url||'').includes('/tutorial.html')))
+                out.console_errors.push({width:w,label,text:msg.text(),url:loc.url});
+            });
+          }
+
+          try{
+            browser=await chromium.launch({headless:true});
+
+            for(const [w,h] of widths){
+              const ctx=await browser.newContext({viewport:{width:w,height:h},hasTouch:w<=390,isMobile:w<=390});
+              const page=await ctx.newPage();
+              attach(page,w,'r4');
+
+              await page.goto(`${base}/tutorial.html?qa=${Date.now()}#guideCenter`,{waitUntil:'domcontentloaded',timeout:30000});
+              await page.waitForFunction(()=>window.__DPRO_TUTORIAL_QA__?.first10Count===10&&window.__DPRO_TUTORIAL_QA__?.guideCount?.()===10);
+
+              const count=await page.locator('.guide-card').count();
+              if(count!==10)throw new Error(`Guide count ${w}: ${count}`);
+
+              // Same source array: DOM order/route/title must match the one Tutorial steps array.
+              const alignment=await page.evaluate(()=>{
+                const q=window.__DPRO_TUTORIAL_QA__,cards=[...document.querySelectorAll('.guide-card')];
+                return {
+                  guideCount:cards.length,
+                  first10Count:q.steps.length,
+                  ok:cards.length===q.steps.length&&cards.every((c,i)=>{
+                    const s=q.steps[i];
+                    return Number(c.dataset.step)===s.n
+                      &&c.dataset.route===s.route
+                      &&c.querySelector('h3')?.textContent===s.title
+                      &&s.selectors.every(sel=>c.querySelector('.guide-targets')?.textContent.includes(sel));
+                  })
+                };
+              });
+              if(!alignment.ok)throw new Error(`Guide/Tutorial contract drift ${w}: ${JSON.stringify(alignment)}`);
+
+              // Guide Start = same Tutorial state/functions, step1.
+              await page.evaluate(()=>localStorage.removeItem('dpro_btype_tutorial_v1'));
+              await page.reload({waitUntil:'domcontentloaded'});
+              await page.click('#guideStartButton');
+              let st=await page.evaluate(()=>window.__DPRO_TUTORIAL_QA__.getState());
+              if(st.index!==0||st.status!=='active')throw new Error(`Guide Start failed ${w}`);
+
+              // Close at step5 then Guide Resume restores exact same stored step.
+              await page.evaluate(()=>window.__DPRO_TUTORIAL_QA__.setStep(5));
+              await page.click('#closeButton');
+              st=await page.evaluate(()=>window.__DPRO_TUTORIAL_QA__.getState());
+              if(st.index!==4||st.status!=='interrupted')throw new Error(`Pre-Resume state failed ${w}`);
+              await page.click('#guideResumeButton');
+              st=await page.evaluate(()=>window.__DPRO_TUTORIAL_QA__.getState());
+              if(st.index!==4||st.status!=='active')throw new Error(`Guide Resume failed ${w}`);
+
+              // Replay resets same state to step1.
+              await page.click('#guideReplayButton');
+              st=await page.evaluate(()=>window.__DPRO_TUTORIAL_QA__.getState());
+              if(st.index!==0||st.status!=='active')throw new Error(`Guide Replay failed ${w}`);
+
+              // Keyboard focus and activation.
+              await page.locator('#guideStartButton').focus();
+              if(await page.evaluate(()=>document.activeElement?.id)!=='guideStartButton')
+                throw new Error(`Guide focus failed ${w}`);
+              const focus=await page.evaluate(()=>{
+                const c=getComputedStyle(document.activeElement);
+                return {outlineStyle:c.outlineStyle,outlineWidth:c.outlineWidth,boxShadow:c.boxShadow};
+              });
+              if((focus.outlineStyle==='none'||focus.outlineWidth==='0px')&&(focus.boxShadow==='none'||!focus.boxShadow))
+                throw new Error(`Guide visible focus failed ${w}`);
+              await page.keyboard.press('Enter');
+              st=await page.evaluate(()=>window.__DPRO_TUTORIAL_QA__.getState());
+              if(st.index!==0||st.status!=='active')throw new Error(`Guide keyboard Start failed ${w}`);
+
+              const dims=await page.evaluate(()=>({innerWidth,doc:document.documentElement.scrollWidth,body:document.body.scrollWidth}));
+              const overflow={...dims,positive:Math.max(0,dims.doc-dims.innerWidth,dims.body-dims.innerWidth)};
+              if((w===390||w===320)&&overflow.positive!==0)
+                throw new Error(`Guide overflow ${w}: ${JSON.stringify(overflow)}`);
+
+              out.widths[`${w}x${h}`]={
+                status:'PASS',guide_count:count,alignment:'PASS',
+                start:'PASS',resume:'PASS',replay:'PASS',
+                keyboard_focus:'PASS',overflow
+              };
+              await ctx.close();
+            }
+
+            // Product regression: existing public surfaces remain readable.
+            const checks=[
+              ['index.html?demo=1','.hero'],
+              ['member.html?demo=1','#authScreen'],
+              ['owner-ipad.html?demo=1','#loginView'],
+              ['staff.html?demo=1','#loginForm'],
+              ['owner.html?demo=1','#loginView']
+            ];
+            const ctx=await browser.newContext({viewport:{width:1440,height:1000}});
+            for(const [route,selector] of checks){
+              const p=await ctx.newPage();
+              const resp=await p.goto(`${base}/${route}`,{waitUntil:'domcontentloaded',timeout:30000});
+              if(!resp||!resp.ok())throw new Error(`Regression HTTP failed ${route}`);
+              if(await p.locator(selector).count()<1)throw new Error(`Regression selector failed ${route} ${selector}`);
+              out.regression.push({route,selector,status:'PASS'});
+              await p.close();
+            }
+            await ctx.close();
+
+            out.controls={start:'PASS',resume:'PASS',replay:'PASS',keyboard_focus:'PASS'};
+            out.requests.unsafe=unsafe;
+
+            if(unsafe.length)throw new Error(`Unsafe write requests: ${JSON.stringify(unsafe)}`);
+            if(out.pageerrors.length||out.console_errors.length)
+              throw new Error(`R4 error gate failed pageerrors=${out.pageerrors.length} console=${out.console_errors.length}`);
+          }catch(err){
+            out.r4='HOLD';
+            out.failure=String(err?.stack||err);
+            out.requests.unsafe=unsafe;
+            out.business_mutation=unsafe.length?1:0;
+            out.product_regression=out.regression.length===5?0:1;
+          }finally{
+            try{if(browser)await browser.close()}catch{}
+            fs.writeFileSync('btype-r4-qa-evidence.json',JSON.stringify(out,null,2));
+            console.log(JSON.stringify(out,null,2));
+          }
+
+          if(out.r4!=='PASS')process.exit(1);
+          JS
+          node btype-r4-qa.mjs
+
+      - name: Upload R4 evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: btype-r4-qa-evidence
+          path: btype-r4-qa-evidence.json
+          if-no-files-found: error
