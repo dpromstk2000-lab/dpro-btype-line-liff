@@ -87,6 +87,9 @@ jobs:
             // Skip / Replay
             await page.click('#skipButton'); st=await page.evaluate(()=>window.__DPRO_TUTORIAL_QA__.getState()); if(st.status!=='completed')throw new Error(`Skip failed ${w}`);
             await page.click('#replayTopButton'); st=await page.evaluate(()=>window.__DPRO_TUTORIAL_QA__.getState()); if(st.index!==0||st.status!=='active')throw new Error(`Replay failed ${w}`);
+            // Replay can navigate the iframe back to Step 1; wait until that target is resolved
+            // before checking keyboard focus so iframe load cannot steal focus at tablet widths.
+            await waitResolve(page,1);
             // Keyboard-only activation / focus recoverable
             await page.locator('#nextButton').focus();
             if(await page.evaluate(()=>document.activeElement?.id)!=='nextButton')throw new Error(`Focus failed ${w}`);
