@@ -46,7 +46,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cat > /tmp/btype-r3-qa.mjs <<'JS'
+          cat > btype-r3-qa.mjs <<'JS'
           import { chromium } from 'playwright';
           import fs from 'node:fs';
           const base=process.env.BASE_URL;
@@ -119,7 +119,7 @@ jobs:
           console.log(JSON.stringify(out,null,2));
           if(out.r3!=='PASS')process.exit(1);
           JS
-          node /tmp/btype-r3-qa.mjs
+          node btype-r3-qa.mjs
 
       - name: Upload R3 evidence
         if: always()
