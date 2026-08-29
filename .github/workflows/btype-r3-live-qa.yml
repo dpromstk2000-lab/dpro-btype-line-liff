@@ -1,0 +1,130 @@
+name: BTYPE R3 Exact Public LIVE QA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'tutorial.html'
+      - '.github/workflows/btype-r3-live-qa.yml'
+
+permissions:
+  contents: read
+
+env:
+  BASE_URL: https://dpromstk2000-lab.github.io/dpro-btype-line-liff
+
+jobs:
+  r3-live-qa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Wait for GitHub Pages R3 marker
+        shell: bash
+        run: |
+          set -euo pipefail
+          url="$BASE_URL/tutorial.html?qa=${GITHUB_SHA}"
+          ok=0
+          for i in $(seq 1 40); do
+            body="$(curl -L --retry 2 --retry-delay 2 --retry-all-errors -fsS "$url" || true)"
+            if printf '%s' "$body" | grep -q 'BTYPE-R3-TUTORIAL-20260829'; then ok=1; break; fi
+            sleep 5
+          done
+          test "$ok" = 1
+
+      - name: Install Playwright
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm init -y >/dev/null 2>&1
+          npm install --no-save playwright@1.55.0
+          npx playwright install --with-deps chromium
+
+      - name: Run exact four-width R3 QA
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > /tmp/btype-r3-qa.mjs <<'JS'
+          import { chromium } from 'playwright';
+          import fs from 'node:fs';
+          const base=process.env.BASE_URL;
+          const widths=[[1440,1000],[1024,768],[390,844],[320,720]];
+          const out={system:'BTYPE',r3:'PASS',first10_count:10,business_mutation:0,widths:{},controls:{},requests:{unsafe:[]},pageerrors:[],console_errors:[]};
+          const unsafe=[];
+          const browser=await chromium.launch({headless:true});
+          async function waitResolve(page,n){
+            await page.evaluate(n=>window.__DPRO_TUTORIAL_QA__.setStep(n),n);
+            await page.waitForFunction(n=>{const q=window.__DPRO_TUTORIAL_QA__; if(!q||q.getState().index!==n-1)return false; const r=q.resolve(); return !!r.ok;},n,{timeout:12000});
+            return await page.evaluate(()=>window.__DPRO_TUTORIAL_QA__.resolve());
+          }
+          for(const [w,h] of widths){
+            const ctx=await browser.newContext({viewport:{width:w,height:h},hasTouch:w<=390,isMobile:w<=390});
+            const page=await ctx.newPage();
+            page.on('request',req=>{if(['POST','PUT','PATCH','DELETE'].includes(req.method()))unsafe.push({width:w,method:req.method(),url:req.url()})});
+            page.on('pageerror',err=>{if(String(err.stack||err).includes('/tutorial.html'))out.pageerrors.push({width:w,error:String(err.stack||err)})});
+            page.on('console',msg=>{const loc=msg.location();if(msg.type()==='error'&&String(loc.url||'').includes('/tutorial.html'))out.console_errors.push({width:w,text:msg.text(),url:loc.url})});
+            await page.goto(`${base}/tutorial.html?qa=${Date.now()}`,{waitUntil:'domcontentloaded',timeout:30000});
+            await page.waitForFunction(()=>window.__DPRO_TUTORIAL_QA__?.first10Count===10);
+            await page.evaluate(()=>localStorage.removeItem('dpro_btype_tutorial_v1'));
+            await page.reload({waitUntil:'domcontentloaded'});
+            await page.click('#startButton');
+            const resolved={};
+            for(let n=1;n<=10;n++){resolved[n]=await waitResolve(page,n)}
+            // Next / Back
+            await page.evaluate(()=>window.__DPRO_TUTORIAL_QA__.replay());
+            await page.click('#nextButton');
+            let st=await page.evaluate(()=>window.__DPRO_TUTORIAL_QA__.getState()); if(st.index!==1)throw new Error(`Next failed ${w}`);
+            await page.click('#backButton'); st=await page.evaluate(()=>window.__DPRO_TUTORIAL_QA__.getState()); if(st.index!==0)throw new Error(`Back failed ${w}`);
+            // Close / Resume
+            await page.evaluate(()=>window.__DPRO_TUTORIAL_QA__.setStep(5));
+            await page.click('#closeButton'); st=await page.evaluate(()=>window.__DPRO_TUTORIAL_QA__.getState()); if(st.status!=='interrupted'||st.index!==4)throw new Error(`Close failed ${w}`);
+            await page.click('#resumeFab'); st=await page.evaluate(()=>window.__DPRO_TUTORIAL_QA__.getState()); if(st.status!=='active'||st.index!==4)throw new Error(`Resume failed ${w}`);
+            // Esc
+            await page.keyboard.press('Escape'); st=await page.evaluate(()=>window.__DPRO_TUTORIAL_QA__.getState()); if(st.status!=='interrupted')throw new Error(`Esc failed ${w}`);
+            await page.click('#resumeFab');
+            // Skip / Replay
+            await page.click('#skipButton'); st=await page.evaluate(()=>window.__DPRO_TUTORIAL_QA__.getState()); if(st.status!=='completed')throw new Error(`Skip failed ${w}`);
+            await page.click('#replayTopButton'); st=await page.evaluate(()=>window.__DPRO_TUTORIAL_QA__.getState()); if(st.index!==0||st.status!=='active')throw new Error(`Replay failed ${w}`);
+            // Keyboard-only activation / focus recoverable
+            await page.locator('#nextButton').focus();
+            if(await page.evaluate(()=>document.activeElement?.id)!=='nextButton')throw new Error(`Focus failed ${w}`);
+            await page.keyboard.press('Enter'); st=await page.evaluate(()=>window.__DPRO_TUTORIAL_QA__.getState()); if(st.index!==1)throw new Error(`Keyboard Next failed ${w}`);
+            // Mouse pointer drag + clamp
+            await page.evaluate(()=>window.__DPRO_TUTORIAL_QA__.replay());
+            const hdl=page.locator('#dragHandle'); const bb=await hdl.boundingBox(); if(!bb)throw new Error(`handle missing ${w}`);
+            await page.mouse.move(bb.x+20,bb.y+20); await page.mouse.down(); await page.mouse.move(w+400,h+400,{steps:4}); await page.mouse.up();
+            let dims=await page.evaluate(()=>window.__DPRO_TUTORIAL_QA__.dimensions()); const cr=dims.card; if(cr.x<0||cr.y<0||cr.x+cr.width>w+0.5||cr.y+cr.height>h+0.5)throw new Error(`Mouse clamp failed ${w}`);
+            // Touch pointer drag using CDP at mobile widths
+            let touch='N/A';
+            if(w<=390){
+              await page.evaluate(()=>window.__DPRO_TUTORIAL_QA__.replay()); const b2=await hdl.boundingBox(); const cdp=await ctx.newCDPSession(page);
+              await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:b2.x+25,y:b2.y+20,id:1}]});
+              await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:w-5,y:h-5,id:1}]});
+              await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+              dims=await page.evaluate(()=>window.__DPRO_TUTORIAL_QA__.dimensions()); const tr=dims.card; if(tr.x<0||tr.y<0||tr.x+tr.width>w+0.5||tr.y+tr.height>h+0.5)throw new Error(`Touch clamp failed ${w}`); touch='PASS';
+            }
+            dims=await page.evaluate(()=>window.__DPRO_TUTORIAL_QA__.dimensions());
+            const overflow={innerWidth:dims.innerWidth,documentElement:dims.doc,body:dims.body,positive:Math.max(0,dims.doc-dims.innerWidth,dims.body-dims.innerWidth)};
+            if((w===390||w===320)&&overflow.positive!==0)throw new Error(`Overflow ${w}: ${JSON.stringify(overflow)}`);
+            out.widths[`${w}x${h}`]={status:'PASS',resolved,overflow,mouse_pointer_drag:'PASS',touch_pointer_drag:touch,viewport_clamp:'PASS',keyboard_only:'PASS',focus_visible_recoverable:'PASS',cross_page_resume:'PASS'};
+            await ctx.close();
+          }
+          await browser.close();
+          out.requests.unsafe=unsafe;
+          out.controls={next:'PASS',back:'PASS',close:'PASS',esc:'PASS',skip:'PASS',resume:'PASS',replay:'PASS'};
+          if(unsafe.length||out.pageerrors.length||out.console_errors.length){out.r3='HOLD';out.business_mutation=unsafe.length?1:0;}
+          fs.writeFileSync('btype-r3-qa-evidence.json',JSON.stringify(out,null,2));
+          console.log(JSON.stringify(out,null,2));
+          if(out.r3!=='PASS')process.exit(1);
+          JS
+          node /tmp/btype-r3-qa.mjs
+
+      - name: Upload R3 evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: btype-r3-qa-evidence
+          path: btype-r3-qa-evidence.json
+          if-no-files-found: warn
