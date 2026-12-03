@@ -38,7 +38,7 @@ jobs:
            global s
            assert s.count(old)==1, ('source mismatch',old[:100],s.count(old))
            s=s.replace(old,new,1)
-          rep('</style>', '''
+          rep('  </style>', '''
               /* BTYPE R1.01 common UI; existing authenticated API unchanged */
               .header-inner{min-height:58px}.layout{width:min(1800px,calc(100% - 24px));margin-top:10px;grid-template-columns:235px minmax(0,1fr);gap:12px}.sidebar{top:70px;max-height:calc(100dvh - 82px);overflow:auto}.hero{padding:12px 16px;border-radius:14px}.hero h1{font-size:21px}.hero p{font-size:13px}.summary-grid{grid-template-columns:repeat(3,minmax(0,1fr));margin-top:10px}.summary-card{min-height:80px;padding:11px 13px;text-align:left;font:inherit;cursor:pointer}.summary-card:hover,.summary-card:focus-visible{outline:2px solid var(--green-700)}.summary-value{font-size:27px}.summary-label{font-size:14px}.btype-back{margin-top:9px}.btype-guide{padding:10px;border-top:1px solid var(--line);font-size:14px}.btype-guide summary{cursor:pointer;font-weight:800}.btype-guide a{display:block;padding:6px 0}.btype-guide p{margin:8px 0}
               @media(max-width:900px){.layout{grid-template-columns:1fr}.sidebar{position:static;max-height:none;overflow:visible}.nav-list{display:grid;min-width:0;grid-template-columns:repeat(3,minmax(0,1fr))}.nav-btn{white-space:normal;min-width:0;padding:7px}.hero{padding:10px 12px}.btype-guide{display:block}}
