@@ -39,6 +39,7 @@
     @media(max-width:1100px){.summary-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.user-grid,.transport-grid{grid-template-columns:1fr}.phone-layout{grid-template-columns:1fr}.user-actions{grid-template-columns:repeat(4,minmax(110px,1fr));overflow-x:auto}}
     @media(max-width:720px){body{font-size:16px}.header-inner{width:calc(100% - 20px)}.brand-name{font-size:15px}.brand-sub{font-size:11px}.header-actions .btn span.label{display:none}.app{width:calc(100% - 18px);margin-top:10px}.toolbar{grid-template-columns:1fr}.date-tools{display:grid;grid-template-columns:48px 1fr 48px}.date-tools .input{width:100%}.toolbar-buttons{display:grid;grid-template-columns:1fr 1fr}.summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.summary-card{min-height:105px}.summary-card .value{font-size:27px}.panel-head{align-items:flex-start;flex-direction:column}.user-grid{grid-template-columns:1fr}.user-actions{grid-template-columns:repeat(2,minmax(0,1fr));overflow:visible}.transport-grid{grid-template-columns:1fr}.passenger{grid-template-columns:1fr}.passenger-actions{flex-wrap:wrap}.phone-layout{grid-template-columns:1fr}.form-grid{grid-template-columns:1fr}.field.full{grid-column:auto}.login-card{padding:26px 20px}.login-card h1{font-size:30px}}
   </style>
+<link rel="stylesheet" href="btype-support.css">
 </head>
 <body>
   <header class="app-header">
@@ -208,5 +209,7 @@
     if(state.token){$("loginView").hidden=true;$("appView").hidden=false;$("headerRefresh").hidden=false;$("headerLogout").hidden=false;loadDashboard()}else if(autoDemo)login("1234");else $("adminCode").focus();
   })();
   </script>
+<script>window.BTYPE_R13_ENTRY={role:"ipad",nav:[".tabs"]};</script>
+<script src="btype-support.js"></script>
 </body>
 </html>

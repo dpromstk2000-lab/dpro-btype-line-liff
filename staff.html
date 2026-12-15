@@ -41,6 +41,7 @@
     @media(max-width:900px){.summary-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.user-grid,.work-grid,.transport-grid{grid-template-columns:1fr}.staff-hero{grid-template-columns:1fr}.date-tools{justify-content:flex-start}}
     @media(max-width:660px){body{font-size:16px}.header-inner{width:calc(100% - 18px)}.brand-name{font-size:15px}.brand-sub{font-size:11px}.header-actions .label{display:none}.app{width:calc(100% - 16px);margin-top:9px;margin-bottom:86px}.staff-hero{padding:17px}.staff-hero h1{font-size:24px}.date-tools{display:grid;grid-template-columns:44px 1fr 44px 54px}.date-tools .input{width:100%;min-width:0}.summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.summary-card{min-height:96px}.summary-value{font-size:26px}.desktop-tabs{display:none}.panel-head{align-items:flex-start;flex-direction:column}.quick-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.bottom-nav{display:grid}.form-grid{grid-template-columns:1fr}.field.full{grid-column:auto}.modal{padding:18px}.modal-actions{display:grid;grid-template-columns:1fr 1fr}.user-grid,.work-grid{grid-template-columns:1fr}.card-actions{grid-template-columns:1fr 1fr}}
   </style>
+<link rel="stylesheet" href="btype-support.css"><style>@media(max-width:900px){body:has(.r13-entry:is(.bottom-nav *, .mobile-nav *)){padding-bottom:45px}}</style>
 </head>
 <body>
   <header class="app-header">
@@ -142,5 +143,7 @@
     if(state.token){$('loginView').hidden=true;$('appView').hidden=false;$('bottomNav').hidden=false;$('refreshButton').hidden=false;$('logoutButton').hidden=false;loadDashboard()}else if(autoDemo)login();else $('staffCode').focus();
   })();
   </script>
+<script>window.BTYPE_R13_ENTRY={role:"staff",nav:[".desktop-tabs", "#bottomNav"]};</script>
+<script src="btype-support.js"></script>
 </body>
 </html>
