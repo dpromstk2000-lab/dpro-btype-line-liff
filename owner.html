@@ -49,6 +49,7 @@
     @media(max-width:900px){.layout{grid-template-columns:1fr}.sidebar{position:static;max-height:none;overflow:visible}.nav-list{display:grid;min-width:0;grid-template-columns:repeat(3,minmax(0,1fr))}.nav-btn{white-space:normal;min-width:0;padding:7px}.hero{padding:10px 12px}.btype-guide{display:block}}
     @media(max-width:680px){.sidebar{display:block;padding:7px}.nav-list{grid-template-columns:repeat(2,minmax(0,1fr))}.nav-btn{font-size:14px;min-height:38px}.summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.hero h1{font-size:20px}.summary-card{min-height:78px}.layout{margin-bottom:86px}.date-tools .input{min-width:0}.header-inner{flex-wrap:wrap}.btype-guide{font-size:13px}}
   </style>
+<link rel="stylesheet" href="btype-support.css">
 </head>
 <body>
 <header class="header"><div class="header-inner"><div class="brand"><div class="brand-mark">管</div><div><span class="brand-name" id="facilityName">DPRO 就労継続支援B型事業所</span><span class="brand-sub">オーナーPC管理</span></div></div><div class="header-actions"><button class="btn btn-secondary btn-small" id="refreshButton" type="button" hidden>↻ <span class="label">更新</span></button><button class="btn btn-secondary btn-small" id="logoutButton" type="button" hidden>⇥ <span class="label">ログアウト</span></button></div></div></header>
@@ -58,7 +59,7 @@
 <div class="layout" id="appView" hidden>
   <aside class="sidebar"><div class="side-title">管理メニュー</div><nav class="nav-list" id="sideNav">
     <button class="nav-btn active" data-view="dashboard">⌂ ダッシュボード</button><button class="nav-btn" data-view="users">♙ 利用者</button><button class="nav-btn" data-view="staff">♟ 職員</button><button class="nav-btn" data-view="inquiries">☎ 利用相談 <span class="count" id="inquiryBadge">0</span></button><button class="nav-btn" data-view="operations">▣ 出欠・送迎</button><button class="nav-btn" data-view="work_support">✎ 作業・支援</button><button class="nav-btn" data-view="wages">¥ 工賃</button><button class="nav-btn" data-view="incidents">⚠ 事故・安全 <span class="count" id="incidentBadge">0</span></button><button class="nav-btn" data-view="notices">▤ お知らせ</button><button class="nav-btn" data-view="settings">⚙ 事業所設定</button>
-  </nav><details class="btype-guide"><summary>操作ガイド</summary><p>左メニューまたは件数カードから業務を選択します。日付を変えて管理状況を確認し、保存結果を確認してください。</p><a href="system-check.html" target="_blank" rel="noopener">SYSTEM CHECK</a><a href="owner-demo.html" target="_blank" rel="noopener">独立操作DEMO（架空データ）</a></details></aside>
+  </nav></aside>
   <main class="main">
     <section class="hero"><div><div style="font-size:12px;font-weight:850;letter-spacing:.09em">OWNER DASHBOARD</div><h1 id="ownerHeading">事業所管理</h1><p id="ownerSub">本日の状況と対応が必要な項目を確認します。</p></div><div class="date-tools"><button class="hero-btn" id="prevDate" type="button">‹</button><input class="input" id="serviceDate" type="date"><button class="hero-btn" id="nextDate" type="button">›</button></div></section>
     <button type="button" class="btn btn-secondary btype-back" id="btypeBack" data-view="dashboard" hidden>← ダッシュボードへ戻る</button>
@@ -138,5 +139,7 @@
   const params=new URLSearchParams(location.search);const demo=params.get("demo")==="1"&&FACILITY==="dpro_btype_demo";const autoDemo=demo&&params.get("auto")==="1";if(demo)$("adminCode").value="1234";const monthStart=state.date.slice(0,8)+"01";$("operationsFrom").value=monthStart;$("operationsTo").value=addDays(state.date,31);$("workFrom").value=monthStart;$("workTo").value=addDays(state.date,31);if(state.token){$("loginView").hidden=true;$("appView").hidden=false;$("mobileNav").hidden=false;$("refreshButton").hidden=false;$("logoutButton").hidden=false;loadDashboard()}else if(autoDemo)login();else $("adminCode").focus();
 })();
 </script>
+<script>window.BTYPE_R13_ENTRY={role:"owner",nav:["#sideNav"]};</script>
+<script src="btype-support.js"></script>
 </body>
 </html>
