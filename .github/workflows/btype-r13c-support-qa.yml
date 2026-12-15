@@ -53,7 +53,7 @@ jobs:
           srv=socketserver.TCPServer(('127.0.0.1',0),functools.partial(H,directory=ROOT));threading.Thread(target=srv.serve_forever,daemon=True).start();base=f'http://127.0.0.1:{srv.server_address[1]}/';results=[];blocked=[];writes=[];errors=[]
           def test(name,fn):
            try:d=fn();results.append([name,'PASS',d]);print('PASS',name,d,flush=True)
-           except Exception as e:results.append([name,'FAIL',str(e)]);print('FAIL',name,str(e)[:300],flush=True)
+           except Exception as e:results.append([name,'FAIL',repr(e)]);print('FAIL',name,repr(e)[:600],flush=True)
           with sync_playwright() as p:
            browser=p.chromium.launch(headless=True,args=['--no-sandbox']);ctx=browser.new_context(viewport={'width':1440,'height':900});ctx.set_default_timeout(1800)
            def route(r):
@@ -105,8 +105,8 @@ jobs:
            for r in roles:
             for w in [1440,320]:test(f'guide {r} {w}',lambda r=r,w=w:guide(r,w))
            def pdf(r,m):
-            page.set_viewport_size({'width':1440,'height':900});page.goto(base+'btype-support-print.html?role='+r);page.locator(f'[data-mode={m}]').click();page.evaluate('window.print=()=>window.__printed=(window.__printed||0)+1');page.locator('#printNow').click();assert page.evaluate('window.__printed')==1;path=out/f'{r}-{m}.pdf';page.pdf(path=str(path),prefer_css_page_size=True,print_background=True);doc=fitz.open(path);assert len(doc)==1 if m=='quick' else len(doc)>=1
-            for pg in doc:assert abs(pg.rect.width-595.28)<2 and abs(pg.rect.height-841.89)<2 and len(pg.get_text().strip())>40
+            page.set_viewport_size({'width':1440,'height':900});page.goto(base+'btype-support-print.html?role='+r);page.locator(f'[data-mode={m}]').click();page.evaluate('()=>{window.__printed=0;window.print=()=>{window.__printed++}}');assert page.evaluate('window.__printed')==0,'print counter not reset';page.locator('#printNow').click();count=page.evaluate('window.__printed');assert count==1,f'print called {count} times';page.evaluate('()=>document.fonts.ready');path=out/f'{r}-{m}.pdf';page.pdf(path=str(path),prefer_css_page_size=True,print_background=True);doc=fitz.open(path);assert (len(doc)==1 if m=='quick' else len(doc)>=1),f'{r} {m}: {len(doc)} pages'
+            for pg in doc:assert abs(pg.rect.width-595.28)<2 and abs(pg.rect.height-841.89)<2 and len(pg.get_text().strip())>40,f'page {pg.number+1}: {pg.rect.width} x {pg.rect.height}, text chars {len(pg.get_text().strip())}'
             doc[0].get_pixmap(matrix=fitz.Matrix(.8,.8)).save(out/f'{r}-{m}-p1.png');return f'{len(doc)} A4 pages; print called once'
            for r in roles:
             for m in ['quick','full']:test(f'print {r} {m}',lambda r=r,m=m:pdf(r,m))
