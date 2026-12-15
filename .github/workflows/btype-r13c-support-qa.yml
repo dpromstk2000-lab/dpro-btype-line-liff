@@ -1,0 +1,125 @@
+name: BTYPE R13C isolated support QA
+on:
+  workflow_dispatch:
+  push:
+    branches: [btype-r13c-qa]
+    paths:
+      - '*.html'
+      - 'btype-support*.js'
+      - 'btype-support.css'
+      - '.github/workflows/btype-r13c-support-qa.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'btype-support*.js'
+      - 'btype-support.css'
+      - 'btype-operation-guide.html'
+      - 'btype-support-print.html'
+      - 'owner-demo.html'
+      - '.github/workflows/btype-r13c-support-qa.yml'
+permissions:
+  contents: read
+jobs:
+  isolated-qa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install isolated browser and Japanese fonts
+        run: |
+          python -m pip install playwright==1.55.0 pymupdf==1.26.4
+          python -m playwright install --with-deps chromium
+          sudo apt-get update -qq
+          sudo apt-get install -y fonts-noto-cjk
+      - name: Verify scripts
+        run: |
+          node --check btype-support.js
+          node --check btype-support-data.js
+          node --check btype-support-pages.js
+      - name: Run isolated browser QA (no production requests)
+        shell: bash
+        run: |
+          cat > /tmp/btype-r13c-qa.py <<'PYTEST'
+          from playwright.sync_api import sync_playwright
+          from pathlib import Path
+          import threading,http.server,socketserver,functools,json,fitz
+          import os, sys
+          ROOT=os.getcwd();out=Path('r13c-qa-evidence');out.mkdir(exist_ok=True)
+          class H(http.server.SimpleHTTPRequestHandler):
+           def log_message(self,*a):pass
+          srv=socketserver.TCPServer(('127.0.0.1',0),functools.partial(H,directory=ROOT));threading.Thread(target=srv.serve_forever,daemon=True).start();base=f'http://127.0.0.1:{srv.server_address[1]}/';results=[];blocked=[];writes=[];errors=[]
+          def test(name,fn):
+           try:d=fn();results.append([name,'PASS',d]);print('PASS',name,d,flush=True)
+           except Exception as e:results.append([name,'FAIL',str(e)]);print('FAIL',name,str(e)[:300],flush=True)
+          with sync_playwright() as p:
+           browser=p.chromium.launch(headless=True,args=['--no-sandbox']);ctx=browser.new_context(viewport={'width':1440,'height':900});ctx.set_default_timeout(1800)
+           def route(r):
+            req=r.request
+            if req.method not in ['GET','HEAD']:writes.append([req.method,req.url.split('?')[0]]);r.abort()
+            elif not req.url.startswith(base):blocked.append([req.method,req.url.split('?')[0]]);r.abort()
+            else:r.continue_()
+           ctx.route('**/*',route);ctx.on('page',lambda pg:pg.on('pageerror',lambda e:errors.append(str(e))));page=ctx.new_page()
+           def fixture(role,w):
+            page.set_viewport_size({'width':w,'height':900 if w>768 else 780});page.goto(base+{'owner':'owner.html','ipad':'owner-ipad.html','staff':'staff.html','member':'member.html'}[role],wait_until='domcontentloaded');page.evaluate('''()=>{for(const id of ['appView','portal','mobileNav','bottomNav']){let e=document.getElementById(id);if(e)e.hidden=false}for(const id of ['loginView','authScreen']){let e=document.getElementById(id);if(e)e.hidden=true}}''');page.wait_for_timeout(60)
+           def popup(role,w):
+            fixture(role,w);e=page.locator('.r13-entry');assert e.count()==1 and e.is_visible();assert e.evaluate('(e)=>e.parentElement.lastElementChild===e');e.click();m=page.locator('.r13-modal');assert m.is_visible() and m.locator('.r13-card').count()==3;assert m.evaluate('(e)=>e.getBoundingClientRect().right<=innerWidth&&e.getBoundingClientRect().left>=0');assert m.locator('.r13-cards').evaluate('(e)=>getComputedStyle(e).gridTemplateColumns.split(" ").length')==(1 if w<=650 else 3)
+            if w in [320,1440]:page.screenshot(path=str(out/f'fixture-{role}-{w}.png'))
+            page.keyboard.press('Escape');assert not m.is_visible();assert e.evaluate('(e)=>document.activeElement===e');return 'fixture only'
+           roles=['owner','ipad','staff','member']
+           for r in roles:
+            for w in [1440,768,390,320]:test(f'fixture {r} {w}',lambda r=r,w=w:popup(r,w))
+           def links(r):
+            fixture(r,390)
+            for c in ['blue','yellow','green']:
+             page.locator('.r13-entry').click()
+             with page.expect_popup() as pop:page.locator('.r13-card.'+c).click()
+             q=pop.value;q.wait_for_load_state('domcontentloaded');assert ('owner-demo.html?role=' in q.url and q.locator('#login').is_visible()) if c=='green' else q.url.endswith('?role='+r)
+             if c=='blue':assert q.locator(f'[data-role={r}]').get_attribute('aria-pressed')=='true'
+             q.close()
+            return '3 tabs'
+           for r in roles:test('links '+r,lambda r=r:links(r))
+           def login(r,w):
+            page.set_viewport_size({'width':w,'height':900 if w>768 else 780});page.goto(base+'owner-demo.html?role='+r);page.locator('#code').fill('1234');page.locator('#enter').click();page.locator('.r13-entry').wait_for()
+           def tour(r,w):
+            login(r,w);page.locator('.r13-entry').click();page.locator('.r13-card.green').click();page.locator('.r13-tour').wait_for();n=0
+            while page.locator('.r13-tour').is_visible():
+             page.wait_for_timeout(35);v=page.evaluate('''()=>{let a=document.querySelector('.r13-highlight').getBoundingClientRect(),b=document.querySelector('.r13-tour').getBoundingClientRect();return {over:Math.max(0,Math.min(a.right,b.right)-Math.max(a.left,b.left))*Math.max(0,Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)),within:b.left>=0&&b.top>=0&&b.right<=innerWidth+1&&b.bottom<=innerHeight+1}}''');assert v['within'] and v['over']==0,(n,v)
+             if n==0 and w in [320,1440]:page.screenshot(path=str(out/f'demo-{r}-{w}.png'))
+             page.locator('[data-tour=next]').click();n+=1;assert n<20
+            assert page.locator('#heading').inner_text()=='ダッシュボード';return f'{n} steps, non-overlap, restore'
+           for r in ['owner','staff','member']:
+            for w in [1440,768,390,320]:test(f'demo {r} {w}',lambda r=r,w=w:tour(r,w))
+           def restore():
+            login('owner',1440);page.locator('#nav [data-view=settings]').click();page.locator('#facility').fill('架空入力保持');page.locator('.r13-entry').click();page.locator('.r13-card.green').click();page.locator('[data-tour=close]').click();assert page.locator('#facility').input_value()=='架空入力保持';return 'draft preserved'
+           test('demo draft restore',restore)
+           def guide(r,w):
+            page.set_viewport_size({'width':w,'height':900});page.goto(base+'btype-operation-guide.html?role='+r);n=page.locator('[data-item]').count();assert n>=6
+            for j in range(n):
+             if w>760:page.locator(f'[data-item="{j}"]').click()
+             else:page.locator('#taskSelect').select_option(str(j))
+             assert page.locator('.task').count()==1 and page.locator('.task h2').inner_text().startswith(str(j+1)+'.')
+            assert page.evaluate('document.documentElement.scrollWidth<=innerWidth');return n
+           for r in roles:
+            for w in [1440,320]:test(f'guide {r} {w}',lambda r=r,w=w:guide(r,w))
+           def pdf(r,m):
+            page.set_viewport_size({'width':1440,'height':900});page.goto(base+'btype-support-print.html?role='+r);page.locator(f'[data-mode={m}]').click();page.evaluate('window.print=()=>window.__printed=(window.__printed||0)+1');page.locator('#printNow').click();assert page.evaluate('window.__printed')==1;path=out/f'{r}-{m}.pdf';page.pdf(path=str(path),prefer_css_page_size=True,print_background=True);doc=fitz.open(path);assert len(doc)==1 if m=='quick' else len(doc)>=1
+            for pg in doc:assert abs(pg.rect.width-595.28)<2 and abs(pg.rect.height-841.89)<2 and len(pg.get_text().strip())>40
+            doc[0].get_pixmap(matrix=fitz.Matrix(.8,.8)).save(out/f'{r}-{m}-p1.png');return f'{len(doc)} A4 pages; print called once'
+           for r in roles:
+            for m in ['quick','full']:test(f'print {r} {m}',lambda r=r,m=m:pdf(r,m))
+           browser.close()
+          (out/'results.json').write_text(json.dumps({'results':results,'blocked':blocked,'write_attempts':writes,'page_errors':errors},ensure_ascii=False,indent=2));print('SUMMARY',len(results),sum(x[1]=='PASS' for x in results),'blocked',len(blocked),'writes',len(writes),'errors',len(errors),flush=True)
+          
+          if any(x[1]!='PASS' for x in results) or writes or errors:sys.exit(1)
+          PYTEST
+          python /tmp/btype-r13c-qa.py
+      - name: Upload QA evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: BTYPE-R13C-QA-${{ github.sha }}
+          path: r13c-qa-evidence/
+          if-no-files-found: warn
