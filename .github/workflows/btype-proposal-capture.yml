@@ -1,0 +1,141 @@
+name: BTYPE proposal isolated capture
+on:
+  push:
+    branches: [proposal-btype-capture-20261216]
+    paths: ['.github/workflows/btype-proposal-capture.yml']
+permissions:
+  contents: read
+jobs:
+  capture:
+    if: github.ref == 'refs/heads/proposal-btype-capture-20261216'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      SOURCE_SHA: 35fdf83ccb5eccb6846ebefdd630b730606f4480
+    steps:
+      - name: Checkout fixed original source
+        uses: actions/checkout@v4
+        with:
+          ref: 35fdf83ccb5eccb6846ebefdd630b730606f4480
+          persist-credentials: false
+      - name: Prepare browser and fonts (dependency phase only)
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install capture dependencies
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          python -m pip install playwright==1.55.0 pillow==11.3.0
+          python -m playwright install --with-deps chromium
+          sudo apt-get update -qq
+          sudo apt-get install -y fonts-noto-cjk
+          mkdir -p "$RUNNER_TEMP/btype-evidence"
+      - name: Retrieve official generated cover image (separate from capture)
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/btype-evidence"
+          curl --fail --silent --show-error --location --max-time 25 --retry 1 --proto '=https' 'https://dpro-shop.com/systems/btype-r10-hero.webp' -o "$RUNNER_TEMP/btype-cover.webp"
+          python - <<'PY'
+          from PIL import Image
+          import os, hashlib, json, datetime
+          from pathlib import Path
+          p=Path(os.environ['RUNNER_TEMP'])/'btype-cover.webp'; out=p.parent/'btype-evidence'; im=Image.open(p); im.load(); assert im.width>=600 and im.height>=300
+          dest=out/'cover-btype.jpg'; im.convert('RGB').save(dest,quality=91,optimize=True)
+          (out/'cover.json').write_text(json.dumps({'source':'https://dpro-shop.com/systems/btype-r10-hero.webp','label':'公式製品ページの生成イメージ、実在の事業所・利用者ではない','original_sha256':hashlib.sha256(p.read_bytes()).hexdigest(),'jpeg_sha256':hashlib.sha256(dest.read_bytes()).hexdigest(),'dimensions':list(im.size),'retrieved_utc':datetime.datetime.now(datetime.timezone.utc).isoformat()},ensure_ascii=False,indent=2))
+          PY
+      - name: Capture fixed source in isolated browser (deny all external and non-GET)
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/btype-capture.py" <<'PY'
+          import os, json, hashlib, datetime, threading, http.server, functools, urllib.parse, traceback
+          from pathlib import Path
+          from playwright.sync_api import sync_playwright
+          from PIL import Image
+          root=Path.cwd(); out=Path(os.environ['RUNNER_TEMP'])/'btype-evidence'; out.mkdir(exist_ok=True)
+          sha=os.environ['SOURCE_SHA']; blocked=[]; writes=[]; errors=[]; checks=[]; images=[]; served=[]
+          owner=['dashboard','calendar','users','staff','inquiries','operations','work','plans','wages','incidents','handover','notices','settings']
+          staff=['dashboard','calendar','operations','work','handover','incidents','notices']
+          member=['dashboard','calendar','member','wages','notices']
+          allowed={'/owner-demo.html','/owner-ipad.html','/config.js','/btype-support.js','/btype-support.css','/btype-operation-guide.html','/btype-support-data.js','/btype-support-pages.js','/btype-support-print.html','/owner.html','/staff.html','/member.html'}
+          sample_user={'user_id':'fixture-a','full_name':'架空利用者A','user_code':'DEMO-A','attendance_status':'planned','planned_start_time':'09:30','planned_end_time':'15:30','transport_outbound':True,'transport_return':True,'lunch_required':True,'alert_level':'watch','open_contact_count':1,'required_accommodations':'手順の見本を用意（架空）','temperature':36.5}
+          sample_user2={'user_id':'fixture-b','full_name':'架空利用者B','user_code':'DEMO-B','attendance_status':'present','planned_start_time':'09:30','planned_end_time':'15:30','arrival_at':'09:29','alert_level':'normal'}
+          fixture={'ok':True,'generated_at':'2026-12-16T00:30:00Z','counts':{'scheduled':2,'arrived':1,'not_arrived':1,'absent':0,'departed':0,'attention':1},'users':[sample_user,sample_user2],'open_contacts':[{'contact_id':'fixture-contact'}],'transport_schedules':[{'direction':'outbound','vehicle_name':'架空送迎車1','start_at':'08:45','end_at':'09:30','driver_name':'架空職員A','capacity':4,'passengers':[{'passenger_id':'fixture-p','full_name':'架空利用者A','passenger_status':'scheduled','pickup_location':'架空乗車場所'}]}]}
+          class Handler(http.server.SimpleHTTPRequestHandler):
+            def log_message(self,*a): pass
+            def do_GET(self):
+              path=urllib.parse.urlsplit(self.path).path; served.append(path)
+              if path in ('/ipad/dashboard','/ipad/users/search'):
+                data=fixture if path.endswith('dashboard') else {'ok':True,'results':[sample_user]}
+                payload=json.dumps(data,ensure_ascii=False).encode(); self.send_response(200); self.send_header('Content-Type','application/json; charset=utf-8'); self.end_headers(); self.wfile.write(payload); return
+              if path=='/config.js':
+                # Test configuration ONLY: exact original file read, API endpoint redirected to the local origin.
+                raw=(root/'config.js').read_text(); expected='https://dpro-btype-line-api.dpromstk2000.workers.dev'; assert expected in raw
+                payload=raw.replace(expected,base.rstrip('/')).encode(); self.send_response(200); self.send_header('Content-Type','application/javascript; charset=utf-8'); self.end_headers(); self.wfile.write(payload); return
+              if path in allowed: return super().do_GET()
+              self.send_error(404)
+            def do_POST(self): writes.append({'method':'POST','path':urllib.parse.urlsplit(self.path).path}); self.send_error(405)
+          srv=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(Handler,directory=str(root))); base=f'http://127.0.0.1:{srv.server_port}/'; threading.Thread(target=srv.serve_forever,daemon=True).start()
+          def utc(): return datetime.datetime.now(datetime.timezone.utc).isoformat()
+          def record(name,fn):
+            try: result=fn(); checks.append({'name':name,'status':'PASS','detail':str(result)})
+            except Exception as e: checks.append({'name':name,'status':'FAIL','detail':repr(e)[:700]}); print('FAIL',name,repr(e),flush=True)
+          def shot(page,name,source,role,view,condition,width):
+            page.evaluate('document.fonts.ready'); page.wait_for_timeout(120)
+            assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'), 'horizontal overflow'
+            p=out/(name+'.png'); page.screenshot(path=str(p),full_page=True,animations='disabled',timeout=10000)
+            with Image.open(p) as im: dims=list(im.size)
+            images.append({'name':p.name,'sha256':hashlib.sha256(p.read_bytes()).hexdigest(),'source_sha':sha,'source_file':source,'role':role,'view':view,'condition':condition,'viewport_width':width,'dimensions':dims,'utc':utc()}); return dims
+          def setup(ctx):
+            ctx.set_default_timeout(4000)
+            def route(r):
+              req=r.request; u=urllib.parse.urlsplit(req.url)
+              if req.method!='GET': writes.append({'method':req.method,'url':u.scheme+'://'+u.netloc+u.path}); r.abort(); return
+              if not req.url.startswith(base): blocked.append({'method':req.method,'url':u.scheme+'://'+u.netloc+u.path}); r.abort(); return
+              if u.path not in allowed|{'/ipad/dashboard','/ipad/users/search'}: blocked.append({'method':req.method,'url':u.path}); r.abort(); return
+              r.continue_()
+            ctx.route('**/*',route)
+            ctx.on('page',lambda p:p.on('pageerror',lambda e:errors.append(str(e)[:500])))
+          with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            for role,views,w,h in [('owner',owner,1440,900),('staff',staff,390,844),('member',member,390,844)]:
+              ctx=browser.new_context(viewport={'width':w,'height':h},locale='ja-JP',timezone_id='Asia/Tokyo',service_workers='block'); setup(ctx); page=ctx.new_page()
+              def login(view):
+                page.goto(base+f'owner-demo.html?role={role}&view={view}',wait_until='domcontentloaded'); page.locator('#code').fill('1234'); page.locator('#enter').click(); page.locator('#app').wait_for(); assert page.evaluate('window.BTYPE_R13_DEMO.getRole()')==role; assert page.evaluate('window.BTYPE_R13_DEMO.getView()')==view; assert page.locator('#heading').inner_text().strip(); assert page.locator('#content').inner_text().strip(); assert page.locator('.r13-entry').count()==1; return shot(page,f'demo-{role}-{view}-{w}','owner-demo.html',role,view,'独立DEMO・原本HTML/JS、架空データ・外部通信遮断',w)
+              for view in views: record(f'demo {role} {view}',lambda view=view:login(view))
+              def popup():
+                login('dashboard'); page.locator('.r13-entry').click(); page.locator('.r13-modal').wait_for(); assert page.locator('.r13-modal .r13-card').count()==3; result=shot(page,f'demo-{role}-support-{w}','owner-demo.html',role,'操作サポート3カード','独立DEMO・架空データ・外部通信遮断',w); page.keyboard.press('Escape'); return result
+              record(f'support {role}',popup); ctx.close()
+            # iPad actual frontend: synthetic local session and mock GET only. Never submit login or a save.
+            ctx=browser.new_context(viewport={'width':1024,'height':768},locale='ja-JP',timezone_id='Asia/Tokyo',service_workers='block'); setup(ctx)
+            ctx.add_init_script("if(location.hostname==='127.0.0.1' && location.pathname==='/owner-ipad.html') sessionStorage.setItem('dpro_btype_ipad_session','isolated-fixture-not-authenticated');")
+            page=ctx.new_page()
+            def ipad():
+              page.goto(base+'owner-ipad.html',wait_until='domcontentloaded'); page.locator('#userGrid .user-card').first.wait_for(); assert '架空利用者A' in page.locator('#userGrid').inner_text(); return shot(page,'ipad-reception-1024','owner-ipad.html','ipad','受付・出欠','本体原本HTML/JS、試験用configのAPI先のみローカル化、架空GET・認証未検証・保存未実施',1024)
+            record('ipad reception',ipad)
+            def ipad_condition():
+              page.locator('#userGrid [data-action=condition]').first.click(); page.locator('#modalBackdrop').wait_for(); assert '体調確認' in page.locator('#modalTitle').inner_text(); result=shot(page,'ipad-condition-1024','owner-ipad.html','ipad','体調確認','本体原本HTML/JS、架空GET・入力画面のみ、保存なし',1024); page.locator('#modalClose').click(); return result
+            record('ipad condition',ipad_condition)
+            def ipad_transport():
+              page.locator('[data-tab=transport]').click(); assert '架空送迎車1' in page.locator('#transportGrid').inner_text(); return shot(page,'ipad-transport-1024','owner-ipad.html','ipad','送迎・乗降','本体原本HTML/JS、架空GET・保存なし',1024)
+            record('ipad transport',ipad_transport)
+            def ipad_phone():
+              page.locator('[data-tab=phone]').click(); page.locator('#searchQuery').fill('架空'); page.locator('#searchButton').click(); page.locator('#searchResults [data-select-user]').first.wait_for(); page.locator('#searchResults [data-select-user]').first.click(); assert '架空利用者A' in page.locator('#selectedUserBox').inner_text(); return shot(page,'ipad-phone-1024','owner-ipad.html','ipad','電話受付・検索','本体原本HTML/JS、架空GET・登録なし',1024)
+            record('ipad phone',ipad_phone); ctx.close(); browser.close()
+          srv.shutdown()
+          report={'source_sha':sha,'run_id':os.environ.get('GITHUB_RUN_ID'),'run_attempt':os.environ.get('GITHUB_RUN_ATTEMPT'),'workflow_sha':os.environ.get('GITHUB_SHA'),'ref':os.environ.get('GITHUB_REF'),'utc':utc(),'checks':checks,'images':images,'blocked_external_or_unlisted':blocked,'non_get_attempts':writes,'page_errors':errors,'local_paths':sorted(set(served)),'mock_note':'iPad only: original config response replaces API origin with localhost; fixed original app scripts; synthetic local session fixture, no actual auth; GET fixtures only. Independent DEMO uses original JS and internal fictional state. No production requests.'}
+          (out/'capture-results.json').write_text(json.dumps(report,ensure_ascii=False,indent=2))
+          print('SUMMARY',len(checks),sum(c['status']=='PASS' for c in checks),'images',len(images),'external/unlisted blocked',len(blocked),'nonGET',len(writes),'page errors',len(errors),flush=True)
+          assert len(checks)==32 and all(c['status']=='PASS' for c in checks) and not writes and not errors, 'Capture QA failed; examine artifact, do not approve as complete'
+          PY
+          python "$RUNNER_TEMP/btype-capture.py"
+      - name: Upload capture evidence only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: BTYPE-PROPOSAL-CAPTURE-${{ github.sha }}
+          path: ${{ runner.temp }}/btype-evidence/
+          if-no-files-found: error
+          retention-days: 14
